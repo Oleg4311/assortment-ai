@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { Category, Prisma } from '@prisma/client';
+import { DataVersionService } from '../common/data-version';
+import { FX_CTE, MARGIN } from '../products/list-sql';
 import Decimal from 'decimal.js';
 import { badRequest, notFound } from '../common/errors';
 import { EconomicsService } from '../finance/economics.service';
@@ -16,6 +19,7 @@ export class AnalyticsService {
     private readonly prisma: PrismaService,
     private readonly economics: EconomicsService,
     private readonly fx: FxService,
+    private readonly version: DataVersionService,
   ) {}
 
   /** Полный контекст по товарам: данные, экономика, рынок, признаки проблем */
@@ -47,26 +51,75 @@ export class AnalyticsService {
     });
   }
 
+  private dashboardCache: { version: number; at: number; value: Awaited<ReturnType<AnalyticsService['computeDashboard']>> } | null = null;
+  private dashboardInflight: Promise<unknown> | null = null;
+
+  /** Агрегаты дашборда: кэш до 30 с и до первой записи; параллельные расчёты объединяются */
   async dashboard() {
-    const [ctx, rates, aiRuns, lastRun] = await Promise.all([
-      this.context(),
+    const c = this.dashboardCache;
+    if (c && c.version === this.version.current && Date.now() - c.at < 30_000) return c.value;
+    if (this.dashboardInflight) return (await this.dashboardInflight) as Awaited<ReturnType<AnalyticsService['computeDashboard']>>;
+    const version = this.version.current;
+    const job = this.computeDashboard().then((value) => {
+      this.dashboardCache = { version, at: Date.now(), value };
+      return value;
+    });
+    this.dashboardInflight = job.finally(() => {
+      this.dashboardInflight = null;
+    });
+    return job;
+  }
+
+  /**
+   * Итоги, категории и счётчики считаются агрегатами в PostgreSQL по тем же формулам, что и в коде;
+   * для списка «требуют внимания» полный набор признаков считается только для небольшого числа кандидатов.
+   */
+  private async computeDashboard() {
+    const margins = Prisma.sql`${FX_CTE}, m AS (
+      SELECT p."id", p."category"::text AS "category", p."isDemo", p."currency", (${MARGIN}) * 100 AS "margin",
+        (p."sellPrice" IS NULL OR (p."currency" <> 'RUB' AND fx."rate" IS NULL)) AS "missing",
+        ((p."logisticsCost" IS NULL)::int + (p."dutyPct" IS NULL)::int + (p."commissionPct" IS NULL)::int + (p."adCost" IS NULL)::int + (p."taxPct" IS NULL)::int + (p."otherCost" IS NULL)::int) AS "unknownCosts"
+      FROM "Product" p LEFT JOIN fx ON fx."currency" = p."currency"
+    )`;
+    const [cats, totals, obsCount, candidates, rates, aiRuns, lastRun] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ category: Category; count: number; known: number; avg: Prisma.Decimal | null }>>(
+        Prisma.sql`${margins} SELECT "category", count(*)::int AS "count", count("margin")::int AS "known", avg("margin") AS "avg" FROM m GROUP BY "category"`,
+      ),
+      this.prisma.$queryRaw<Array<{ total: number; demo: number; known: number; avg: Prisma.Decimal | null; neg: number; nomarket: number }>>(
+        Prisma.sql`${margins} SELECT count(*)::int AS "total", (count(*) FILTER (WHERE m."isDemo"))::int AS "demo", count(m."margin")::int AS "known",
+          avg(m."margin") AS "avg", (count(*) FILTER (WHERE m."margin" < 0))::int AS "neg",
+          (count(*) FILTER (WHERE NOT EXISTS (
+            SELECT 1 FROM "MarketObservation" o LEFT JOIN fx f2 ON f2."currency" = o."currency"
+            WHERE o."productId" = m."id" AND o."kind" = 'COMPETITOR_PRICE' AND o."verified" AND (o."currency" = 'RUB' OR f2."rate" IS NOT NULL)
+          )))::int AS "nomarket"
+          FROM m`,
+      ),
+      this.prisma.marketObservation.count(),
+      this.prisma.$queryRaw<Array<{ id: number }>>(
+        Prisma.sql`${margins} SELECT m."id" FROM m
+          WHERE m."margin" < 10 OR m."margin" IS NULL OR m."unknownCosts" > 0 OR m."missing"
+          ORDER BY (m."margin" < 0) DESC NULLS LAST, m."missing" DESC, (m."margin" < 10) DESC NULLS LAST, m."unknownCosts" DESC, m."id" ASC
+          LIMIT 40`,
+      ),
       this.fx.listLatest(),
       this.prisma.analysisRun.count(),
       this.prisma.analysisRun.findFirst({ orderBy: { createdAt: 'desc' }, select: { createdAt: true, status: true } }),
     ]);
+
     const byCategory = Object.entries(CATEGORY_LABELS).map(([category, label]) => {
-      const items = ctx.filter((c) => c.product.category === category);
-      const margins = items.map((c) => c.economics.marginPct).filter((m): m is string => m !== null).map((m) => new Decimal(m));
+      const row = cats.find((c) => c.category === category);
       return {
         category,
         label,
-        count: items.length,
-        avgMarginPct: margins.length ? Decimal.sum(...margins).div(margins.length).toDecimalPlaces(2).toFixed(2) : null,
-        withKnownMargin: margins.length,
+        count: row?.count ?? 0,
+        avgMarginPct: row && row.avg !== null ? new Decimal(row.avg.toString()).toDecimalPlaces(2).toFixed(2) : null,
+        withKnownMargin: row?.known ?? 0,
       };
     });
-    const allMargins = ctx.map((c) => c.economics.marginPct).filter((m): m is string => m !== null).map((m) => new Decimal(m));
+    const t = totals[0] ?? { total: 0, demo: 0, known: 0, avg: null, neg: 0, nomarket: 0 };
+
     const severityRank = { critical: 0, warning: 1, info: 2 } as const;
+    const ctx = candidates.length ? await this.context(candidates.map((c) => c.id)) : [];
     const attention = ctx
       .map((c) => ({
         id: c.product.id,
@@ -74,24 +127,27 @@ export class AnalyticsService {
         name: c.product.name,
         isDemo: c.product.isDemo,
         marginPct: c.economics.marginPct,
+        approximate: c.economics.approximate,
         flags: c.flags.filter((f) => f.code !== 'DEMO_DATA' && f.severity !== 'info'),
       }))
       .filter((a) => a.flags.length > 0)
       .sort(
         (a, b) =>
           Math.min(...a.flags.map((f) => severityRank[f.severity])) - Math.min(...b.flags.map((f) => severityRank[f.severity])) ||
-          b.flags.length - a.flags.length,
+          b.flags.length - a.flags.length ||
+          a.id - b.id,
       )
       .slice(0, 10);
+
     return {
       totals: {
-        products: ctx.length,
-        demoProducts: ctx.filter((c) => c.product.isDemo).length,
-        withKnownMargin: allMargins.length,
-        avgMarginPct: allMargins.length ? Decimal.sum(...allMargins).div(allMargins.length).toDecimalPlaces(2).toFixed(2) : null,
-        withoutMarketData: ctx.filter((c) => c.competitors.offers.length === 0).length,
-        negativeMargin: ctx.filter((c) => c.flags.some((f) => f.code === 'NEGATIVE_MARGIN')).length,
-        observations: ctx.reduce((s, c) => s + c.observationCount, 0),
+        products: t.total,
+        demoProducts: t.demo,
+        withKnownMargin: t.known,
+        avgMarginPct: t.avg !== null ? new Decimal(t.avg.toString()).toDecimalPlaces(2).toFixed(2) : null,
+        withoutMarketData: t.nomarket,
+        negativeMargin: t.neg,
+        observations: obsCount,
       },
       byCategory,
       attention,

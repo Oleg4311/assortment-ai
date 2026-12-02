@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { DataVersionService } from '../common/data-version';
 import { buildAiInput, hashInput } from '../ai/facts';
 import { CALC_VERSION } from '../finance/finance';
 import { PrismaService } from '../prisma/prisma.service';
+import { searchTextOf } from '../products/list-sql';
 import { buildDemoSampleResult, DEMO_SAMPLE_MODEL } from './demo-sample';
 import { DEMO_PRODUCTS, DEMO_SUPPLIERS } from './demo-data';
 
@@ -21,6 +23,7 @@ export class DemoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
+    private readonly version: DataVersionService,
   ) {}
 
   /** Сохранённый пример AI-анализа для демонстрации без платного API (создаётся один раз) */
@@ -67,7 +70,7 @@ export class DemoService {
       }
       const { competitors, supplier, ...rest } = d;
       const product = await this.prisma.product.create({
-        data: { ...rest, brand: 'DEMO', isDemo: true, supplierId: supplierIds.get(supplier) ?? null, notes: 'Демонстрационная запись: вымышленные данные' },
+        data: { ...rest, brand: 'DEMO', searchText: searchTextOf({ ...rest, brand: 'DEMO' }), isDemo: true, supplierId: supplierIds.get(supplier) ?? null, notes: 'Демонстрационная запись: вымышленные данные' },
       });
       for (const [name, price, daysAgo] of competitors) {
         await this.prisma.marketObservation.create({
@@ -89,6 +92,7 @@ export class DemoService {
       created++;
     }
     await this.ensureSampleAnalysis();
+    this.version.bump();
     this.logger.log(`Демо-данные: создано ${created}, пропущено ${skipped}`);
     return { created, skipped };
   }

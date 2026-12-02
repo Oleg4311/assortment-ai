@@ -60,6 +60,8 @@ model Product {
   otherCost     Decimal? @db.Decimal(14, 4)
 
   notes         String?
+  /// Нормализованный текст для поиска (нижний регистр), поддерживается приложением
+  searchText    String   @default("")
   isDemo        Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -69,6 +71,8 @@ model Product {
   @@index([category])
   @@index([brand])
   @@index([supplierId])
+  @@index([createdAt])
+  @@index([currency])
 }
 
 model FxRate {

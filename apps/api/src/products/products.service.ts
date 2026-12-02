@@ -1,6 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma, Product, Supplier } from '@prisma/client';
-import Decimal from 'decimal.js';
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Product, Supplier } from '@prisma/client';
 import { csvCell } from '../common/csv';
 import { notFound } from '../common/errors';
 import { z } from 'zod';
@@ -9,7 +8,8 @@ import { EconomicsService } from '../finance/economics.service';
 import { calculateScenario } from '../finance/finance';
 import { FxService } from '../market/fx.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { CATEGORY_LABELS, ListQuery, listQuerySchema, productInputSchema, productUpdateSchema } from './product.schema';
+import { countQuery, pageIdsQuery, searchTextOf } from './list-sql';
+import { CATEGORY_LABELS, listQuerySchema, productInputSchema, productUpdateSchema } from './product.schema';
 
 const scenarioSchema = z.object({
   units: z.coerce.number().int().min(0).max(10_000_000),
@@ -43,13 +43,25 @@ export function serializeProduct(p: Row) {
   };
 }
 
+const pickDefined = (o: Partial<{ name: string; sku: string; brand: string; model: string }>) =>
+  Object.fromEntries(Object.entries(o).filter(([k, v]) => ['name', 'sku', 'brand', 'model'].includes(k) && v !== undefined)) as Partial<{ name: string; sku: string; brand: string; model: string }>;
+
 @Injectable()
-export class ProductsService {
+export class ProductsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly economics: EconomicsService,
     private readonly fx: FxService,
   ) {}
+
+  /** Заполняет поисковый текст для строк, созданных до миграции или напрямую в БД */
+  async onModuleInit(): Promise<void> {
+    for (;;) {
+      const rows = await this.prisma.product.findMany({ where: { searchText: '' }, select: { id: true, name: true, sku: true, brand: true, model: true }, take: 1000 });
+      if (rows.length === 0) return;
+      await this.prisma.$transaction(rows.map((r) => this.prisma.product.update({ where: { id: r.id }, data: { searchText: searchTextOf(r) } })));
+    }
+  }
 
   async upsertSupplier(name: string | null | undefined, isDemo = false): Promise<number | null> {
     const clean = name?.trim();
@@ -62,55 +74,20 @@ export class ProductsService {
     return s.id;
   }
 
-  private where(q: ListQuery): Prisma.ProductWhereInput {
-    const and: Prisma.ProductWhereInput[] = [];
-    if (q.category) and.push({ category: q.category });
-    if (q.supplierId) and.push({ supplierId: q.supplierId });
-    if (q.currency) and.push({ currency: q.currency });
-    if (q.demo) and.push({ isDemo: q.demo === 'true' });
-    return and.length ? { AND: and } : {};
-  }
-
   async list(rawQuery: unknown) {
     const q = parseWith(listQuerySchema, rawQuery);
-    let rows = await this.prisma.product.findMany({ where: this.where(q), include: { supplier: true } });
-    if (q.q) {
-      // Поиск выполняется в приложении: регистронезависимость кириллицы не зависит от локали БД
-      const needle = q.q.toLocaleLowerCase('ru');
-      rows = rows.filter((p) => [p.name, p.sku, p.brand, p.model].some((f) => f.toLocaleLowerCase('ru').includes(needle)));
-    }
-    const econ = await this.economics.computeMany(rows);
-    const dir = q.order === 'asc' ? 1 : -1;
-    const cmpNum = (a: string | null, b: string | null): number => {
-      // неизвестные значения всегда в конце, независимо от направления
-      if (a === null && b === null) return 0;
-      if (a === null) return 1;
-      if (b === null) return -1;
-      return new Decimal(a).comparedTo(b) * dir;
-    };
-    const sorted = [...rows].sort((a, b) => {
-      const ea = econ.get(a.id)!;
-      const eb = econ.get(b.id)!;
-      switch (q.sort) {
-        case 'marginPct':
-          return cmpNum(ea.marginPct, eb.marginPct) || a.id - b.id;
-        case 'contributionPerUnit':
-          return cmpNum(ea.contributionPerUnit, eb.contributionPerUnit) || a.id - b.id;
-        case 'purchasePrice':
-          return cmpNum(a.purchasePrice.toString(), b.purchasePrice.toString()) || a.id - b.id;
-        case 'sellPrice':
-          return cmpNum(a.sellPrice?.toString() ?? null, b.sellPrice?.toString() ?? null) || a.id - b.id;
-        case 'createdAt':
-          return (a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id) * dir;
-        default:
-          return String(a[q.sort]).localeCompare(String(b[q.sort]), 'ru') * dir || a.id - b.id;
-      }
-    });
-    const total = sorted.length;
-    const items = sorted.slice((q.page - 1) * q.pageSize, q.page * q.pageSize).map((p) => ({
-      ...serializeProduct(p),
-      economics: econ.get(p.id)!,
-    }));
+    // фильтры, поиск, сортировка и пагинация — в PostgreSQL; в память попадает одна страница
+    const [idRows, countRows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ id: number }>>(pageIdsQuery(q)),
+      this.prisma.$queryRaw<Array<{ total: number }>>(countQuery(q)),
+    ]);
+    const ids = idRows.map((r) => r.id);
+    const rows = await this.prisma.product.findMany({ where: { id: { in: ids } }, include: { supplier: true } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ordered = ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => r !== undefined);
+    const econ = await this.economics.computeMany(ordered);
+    const total = countRows[0]?.total ?? 0;
+    const items = ordered.map((p) => ({ ...serializeProduct(p), economics: econ.get(p.id)! }));
     return { items, total, page: q.page, pageSize: q.pageSize, pages: Math.max(1, Math.ceil(total / q.pageSize)) };
   }
 
@@ -131,20 +108,21 @@ export class ProductsService {
     const { supplierName, ...rest } = data;
     const supplierId = await this.upsertSupplier(supplierName);
     const p = await this.prisma.product.create({
-      data: { ...rest, sellPrice: rest.sellPrice ?? null, notes: rest.notes ?? null, supplierId },
+      data: { ...rest, sellPrice: rest.sellPrice ?? null, notes: rest.notes ?? null, supplierId, searchText: searchTextOf(rest) },
       include: { supplier: true },
     });
     return serializeProduct(p);
   }
 
   async update(id: number, body: unknown) {
-    await this.ensure(id);
+    const existing = await this.prisma.product.findUnique({ where: { id }, select: { name: true, sku: true, brand: true, model: true } });
+    if (!existing) throw notFound('Товар');
     const data = parseWith(productUpdateSchema, body);
     const { supplierName, ...rest } = data;
     const supplierId = supplierName === undefined ? undefined : await this.upsertSupplier(supplierName);
     const p = await this.prisma.product.update({
       where: { id },
-      data: { ...rest, ...(supplierId !== undefined ? { supplierId } : {}) },
+      data: { ...rest, ...(supplierId !== undefined ? { supplierId } : {}), searchText: searchTextOf({ ...existing, ...pickDefined(rest) }) },
       include: { supplier: true },
     });
     return serializeProduct(p);
