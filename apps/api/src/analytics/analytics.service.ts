@@ -28,7 +28,7 @@ export class AnalyticsService {
     const rates = await this.fx.latestRates();
     const fxMap = new Map([...rates].map(([k, v]) => [k, v.rate]));
     return products.map((p) => {
-      const econ = this.economics.compute(p, rates.get(p.currency)?.rate ?? null);
+      const econ = this.economics.compute(p, rates.get(p.currency)?.rate ?? null, rates.get(p.currency)?.rateDate ?? null);
       const likes = p.observations.map(toLike);
       const competitors = compareWithCompetitors(p.sellPrice?.toString() ?? null, likes, fxMap);
       const priceChanges = detectPriceChanges(likes);

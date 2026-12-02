@@ -13,7 +13,7 @@
 import Decimal from 'decimal.js';
 
 /** Версия формул. Меняется при любом изменении логики расчётов; сохраняется вместе с AI-анализом. */
-export const CALC_VERSION = '1.0.0';
+export const CALC_VERSION = '2.0.0';
 
 export type Num = Decimal.Value;
 
@@ -25,36 +25,61 @@ export interface UnitEconomicsInput {
   fxRate: Num | null;
   /** Цена продажи за единицу, ₽. null — не задана. */
   sellPrice: Num | null;
+  /**
+   * Статьи расходов. `null` — значение НЕИЗВЕСТНО, это не ноль: «0» означает «известно, что расхода нет».
+   * Неизвестные статьи не подменяются нулём молча: результат помечается как приблизительный.
+   */
   /** Логистика на единицу, ₽ */
-  logisticsCost: Num;
+  logisticsCost: Num | null;
   /** Пошлина, % от закупочной стоимости в рублях */
-  dutyPct: Num;
+  dutyPct: Num | null;
   /** Комиссия площадки, % от цены продажи */
-  commissionPct: Num;
+  commissionPct: Num | null;
   /** Реклама на единицу, ₽ */
-  adCost: Num;
+  adCost: Num | null;
   /** Налог, % от цены продажи (выручки) */
-  taxPct: Num;
+  taxPct: Num | null;
   /** Прочие расходы на единицу, ₽ */
-  otherCost: Num;
+  otherCost: Num | null;
+  /** Дата курса (YYYY-MM-DD) — сохраняется в результате расчёта */
+  fxRateDate?: string | null;
 }
 
 export type MissingInput = 'fxRate' | 'sellPrice';
+export type CostField = 'logisticsCost' | 'dutyPct' | 'commissionPct' | 'adCost' | 'taxPct' | 'otherCost';
+
+export const COST_FIELD_LABEL: Record<CostField, string> = {
+  logisticsCost: 'логистика',
+  dutyPct: 'пошлина',
+  commissionPct: 'комиссия',
+  adCost: 'реклама',
+  taxPct: 'налог',
+  otherCost: 'прочие расходы',
+};
 
 export interface UnitEconomics {
   calcVersion: string;
   currency: 'RUB';
   /** Какие входные данные отсутствуют; зависящие от них показатели равны null */
   missing: MissingInput[];
+  /** Статьи расходов, значение которых неизвестно (в сумме не учтены и НЕ равны нулю) */
+  unknownCosts: CostField[];
+  /**
+   * true — расчёт приблизительный: есть неизвестные статьи расходов, поэтому расходы занижены, а
+   * маржинальный доход, маржинальность и цена безубыточности — оценка «не хуже, чем на самом деле» (верхняя/нижняя граница).
+   */
+  approximate: boolean;
+  /** Дата курса, применённого к закупочной цене (null — рублёвая закупка или курс неизвестен) */
+  fxRateDate: string | null;
   purchaseCostRub: string | null;
   duty: string | null;
-  logistics: string;
+  logistics: string | null;
   /** Себестоимость поступления на склад: закупка + пошлина + логистика */
   landedCost: string | null;
   commission: string | null;
-  advertising: string;
+  advertising: string | null;
   tax: string | null;
-  otherCost: string;
+  otherCost: string | null;
   /** Сумма всех расходов на единицу */
   totalUnitCost: string | null;
   sellPrice: string | null;
@@ -90,20 +115,32 @@ function assertNonNegative(name: string, value: Decimal): void {
 
 export function calculateUnitEconomics(input: UnitEconomicsInput): UnitEconomics {
   const purchase = d(input.purchasePrice);
-  const logistics = d(input.logisticsCost);
-  const duty = d(input.dutyPct);
-  const commissionPct = d(input.commissionPct);
-  const ad = d(input.adCost);
-  const taxPct = d(input.taxPct);
-  const other = d(input.otherCost);
-
   assertNonNegative('purchasePrice', purchase);
-  assertNonNegative('logisticsCost', logistics);
-  assertNonNegative('dutyPct', duty);
-  assertNonNegative('commissionPct', commissionPct);
-  assertNonNegative('adCost', ad);
-  assertNonNegative('taxPct', taxPct);
-  assertNonNegative('otherCost', other);
+
+  const unknownCosts: CostField[] = [];
+  const cost = (field: CostField): Decimal | null => {
+    const v = input[field];
+    if (v === null || v === undefined) {
+      unknownCosts.push(field);
+      return null;
+    }
+    const n = d(v);
+    assertNonNegative(field, n);
+    return n;
+  };
+  const logisticsK = cost('logisticsCost');
+  const dutyK = cost('dutyPct');
+  const commissionK = cost('commissionPct');
+  const adK = cost('adCost');
+  const taxK = cost('taxPct');
+  const otherK = cost('otherCost');
+  // Для суммирования неизвестное считается нулём, но результат помечается приблизительным (approximate)
+  const logistics = logisticsK ?? ZERO;
+  const duty = dutyK ?? ZERO;
+  const commissionPct = commissionK ?? ZERO;
+  const ad = adK ?? ZERO;
+  const taxPct = taxK ?? ZERO;
+  const other = otherK ?? ZERO;
 
   const missing: MissingInput[] = [];
 
@@ -153,14 +190,17 @@ export function calculateUnitEconomics(input: UnitEconomicsInput): UnitEconomics
     calcVersion: CALC_VERSION,
     currency: 'RUB',
     missing,
+    unknownCosts,
+    approximate: unknownCosts.length > 0,
+    fxRateDate: input.purchaseCurrency === 'RUB' ? null : (input.fxRateDate ?? null),
     purchaseCostRub: purchaseRub ? money(purchaseRub) : null,
-    duty: dutyAmount ? money(dutyAmount) : null,
-    logistics: money(logistics),
+    duty: dutyK === null ? null : dutyAmount ? money(dutyAmount) : null,
+    logistics: logisticsK === null ? null : money(logistics),
     landedCost: landed ? money(landed) : null,
-    commission: commission ? money(commission) : null,
-    advertising: money(ad),
-    tax: tax ? money(tax) : null,
-    otherCost: money(other),
+    commission: commissionK === null ? null : commission ? money(commission) : null,
+    advertising: adK === null ? null : money(ad),
+    tax: taxK === null ? null : tax ? money(tax) : null,
+    otherCost: otherK === null ? null : money(other),
     totalUnitCost: totalUnitCost ? money(totalUnitCost) : null,
     sellPrice: sell ? money(sell) : null,
     contributionPerUnit: contribution ? money(contribution) : null,
@@ -187,6 +227,8 @@ export interface ScenarioResult {
   contributionAfterFixed: string;
   /** Сколько единиц нужно продать, чтобы покрыть разовые расходы; null, если доход с единицы ≤ 0 */
   unitsToCoverFixed: number | null;
+  /** true — в расчёте есть неизвестные статьи расходов, итог приблизительный */
+  approximate: boolean;
   disclaimer: string;
 }
 
@@ -220,6 +262,7 @@ export function calculateScenario(economics: UnitEconomics, scenario: ScenarioIn
     contribution: money(contribution),
     contributionAfterFixed: money(contribution.sub(fixed)),
     unitsToCoverFixed: unitsToCover,
+    approximate: economics.approximate,
     disclaimer: SCENARIO_DISCLAIMER,
   };
 }

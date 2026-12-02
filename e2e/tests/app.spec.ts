@@ -185,7 +185,7 @@ test('AI без ключа: раздел показывает понятную �
   await page.route('**/api/ai/status', (route) =>
     route.fulfill({
       json: {
-        configured: false, model: 'gpt-4o-mini', promptVersion: 'v2', calcVersion: '1.0.0', costTrackingEnabled: false, rateLimitPerMinute: 5,
+        configured: false, model: 'gpt-4o-mini', promptVersion: 'v2', calcVersion: '2.0.0', costTrackingEnabled: false, rateLimitPerMinute: 5,
         message: 'AI-анализ не настроен: задайте OPENAI_API_KEY в серверном окружении (см. .env.example) и перезапустите API. Остальные разделы работают без ключа.',
       },
     }),

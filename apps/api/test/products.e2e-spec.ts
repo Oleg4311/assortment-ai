@@ -36,6 +36,25 @@ describe('Каталог товаров (API)', () => {
     expect(res.body.economics.marginPct).toBeNull();
   });
 
+  it('пропущенные статьи расходов — «неизвестно», а не ноль; явный 0 — известный ноль', async () => {
+    const body = { sku: 'U-1', name: 'n', category: 'PARTS', brand: 'b', model: 'm', purchasePrice: '100', currency: 'RUB', sellPrice: '300' };
+    const a = (await api().post('/api/products').send(body).expect(201)).body;
+    const ea = (await api().get(`/api/products/${a.id}`).expect(200)).body;
+    expect(a.logisticsCost).toBeNull();
+    expect(ea.economics).toMatchObject({ approximate: true, logistics: null });
+    expect(ea.economics.unknownCosts).toHaveLength(6);
+    const b = (await api().post('/api/products').send({ ...body, sku: 'U-2', logisticsCost: '0', dutyPct: '0', commissionPct: '0', adCost: '0', taxPct: '0', otherCost: '0' }).expect(201)).body;
+    const eb = (await api().get(`/api/products/${b.id}`).expect(200)).body;
+    expect(eb.economics).toMatchObject({ approximate: false, logistics: '0.00', unknownCosts: [] });
+    // CSV: пустая ячейка = неизвестно, «0» = известный ноль
+    const csv = ['sku,name,category,brand,model,purchase_price,sell_price,currency,logistics', 'U-3,n,PARTS,b,m,10,50,RUB,', 'U-4,n,PARTS,b,m,10,50,RUB,0', ''].join('\n');
+    const dry = (await api().post('/api/products/import').attach('file', Buffer.from(csv), 'p.csv').expect(200)).body;
+    expect(dry.warnings.some((w: { message: string }) => /не приравниваются к нулю/.test(w.message))).toBe(true);
+    const list = (await api().get('/api/products?q=U-3').expect(200)).body.items[0];
+    expect(list.logisticsCost).toBeNull();
+    expect((await api().get('/api/products?q=U-4').expect(200)).body.items[0].logisticsCost).toBe('0');
+  });
+
   it('валидирует входные данные: 400 со списком полей', async () => {
     const res = await api().post('/api/products').send(validProduct({ sku: 'bad sku!', purchasePrice: '-5', category: 'TOYS' })).expect(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');

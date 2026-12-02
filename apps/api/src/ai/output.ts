@@ -87,6 +87,16 @@ export function applyGuards(out: AiOutput, input: AiInput): AiResult {
       guards.push(`Товар ${item.productId}: отрицательный маржинальный доход — «тестовая закупка» заменена на «пересмотреть цену»`);
       next.verdict = 'REPRICE';
     }
+    if (facts[`p${item.productId}.economicsApproximate`] !== undefined) {
+      if (next.confidence === 'high') {
+        guards.push(`Товар ${item.productId}: расходы известны не полностью — уверенность снижена до «средняя»`);
+        next.confidence = 'medium';
+      }
+      if (next.verdict === 'TEST_SMALL_BATCH') {
+        guards.push(`Товар ${item.productId}: экономика приблизительная (неизвестны статьи расходов) — «тестовая закупка» заменена на «изучить»`);
+        next.verdict = 'STUDY';
+      }
+    }
     if (facts[`p${item.productId}.isDemo`] !== undefined && next.confidence === 'high') {
       guards.push(`Товар ${item.productId}: демонстрационные данные — уверенность снижена до «средняя»`);
       next.confidence = 'medium';

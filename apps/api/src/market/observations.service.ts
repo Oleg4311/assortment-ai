@@ -124,7 +124,7 @@ export class ObservationsService {
     const supplierObs = likes.filter((o) => o.kind === 'SUPPLIER_PRICE');
     const latestSupplier = [...supplierObs].sort((a, b) => b.observedAt.localeCompare(a.observedAt) || b.id - a.id)[0] ?? null;
     const priceChanges = detectPriceChanges(likes);
-    const economics = this.economics.compute(product, rates.get(product.currency)?.rate ?? null);
+    const economics = this.economics.compute(product, rates.get(product.currency)?.rate ?? null, rates.get(product.currency)?.rateDate ?? null);
     return {
       productId,
       flags: computeFlags({ isDemo: product.isDemo, economics, competitors, priceChanges }),

@@ -70,6 +70,7 @@ export class OpenAiClient {
           model: this.env.OPENAI_MODEL,
           messages,
           temperature: 0.2,
+          max_completion_tokens: this.env.AI_MAX_OUTPUT_TOKENS,
           response_format: { type: 'json_object' },
         }),
         signal: AbortSignal.timeout(this.env.AI_TIMEOUT_MS),

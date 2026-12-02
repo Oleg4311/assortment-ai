@@ -30,12 +30,12 @@ export function serializeProduct(p: Row) {
     sellPrice: p.sellPrice?.toString() ?? null,
     currency: p.currency,
     supplier: p.supplier ? { id: p.supplier.id, name: p.supplier.name } : null,
-    logisticsCost: p.logisticsCost.toString(),
-    dutyPct: p.dutyPct.toString(),
-    commissionPct: p.commissionPct.toString(),
-    adCost: p.adCost.toString(),
-    taxPct: p.taxPct.toString(),
-    otherCost: p.otherCost.toString(),
+    logisticsCost: p.logisticsCost?.toString() ?? null,
+    dutyPct: p.dutyPct?.toString() ?? null,
+    commissionPct: p.commissionPct?.toString() ?? null,
+    adCost: p.adCost?.toString() ?? null,
+    taxPct: p.taxPct?.toString() ?? null,
+    otherCost: p.otherCost?.toString() ?? null,
     notes: p.notes,
     isDemo: p.isDemo,
     createdAt: p.createdAt.toISOString(),
@@ -121,7 +121,7 @@ export class ProductsService {
     const fx = rates.get(p.currency) ?? null;
     return {
       ...serializeProduct(p),
-      economics: this.economics.compute(p, fx?.rate ?? null),
+      economics: this.economics.compute(p, fx?.rate ?? null, fx?.rateDate ?? null),
       fx: p.currency === 'RUB' ? null : fx,
     };
   }
@@ -170,8 +170,8 @@ export class ProductsService {
     const lines = rows.map((p) =>
       [
         p.sku, p.name, p.category, p.brand, p.model, p.purchasePrice.toString(), p.sellPrice?.toString() ?? '',
-        p.currency, p.supplier?.name ?? '', p.logisticsCost.toString(), p.dutyPct.toString(),
-        p.commissionPct.toString(), p.adCost.toString(), p.taxPct.toString(), p.otherCost.toString(),
+        p.currency, p.supplier?.name ?? '', p.logisticsCost?.toString() ?? '', p.dutyPct?.toString() ?? '',
+        p.commissionPct?.toString() ?? '', p.adCost?.toString() ?? '', p.taxPct?.toString() ?? '', p.otherCost?.toString() ?? '',
       ].map(csvCell).join(','),
     );
     return [head.join(','), ...lines].join('\r\n') + '\r\n';

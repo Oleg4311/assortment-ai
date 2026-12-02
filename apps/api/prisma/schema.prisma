@@ -51,12 +51,13 @@ model Product {
   supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
 
   // Допущения по расходам на единицу (рубли), проценты — доля от цены продажи/закупки
-  logisticsCost Decimal  @default(0) @db.Decimal(14, 4)
-  dutyPct       Decimal  @default(0) @db.Decimal(7, 4)
-  commissionPct Decimal  @default(0) @db.Decimal(7, 4)
-  adCost        Decimal  @default(0) @db.Decimal(14, 4)
-  taxPct        Decimal  @default(0) @db.Decimal(7, 4)
-  otherCost     Decimal  @default(0) @db.Decimal(14, 4)
+  /// NULL — значение неизвестно (не равно нулю); 0 — известно, что расхода нет
+  logisticsCost Decimal? @db.Decimal(14, 4)
+  dutyPct       Decimal? @db.Decimal(7, 4)
+  commissionPct Decimal? @db.Decimal(7, 4)
+  adCost        Decimal? @db.Decimal(14, 4)
+  taxPct        Decimal? @db.Decimal(7, 4)
+  otherCost     Decimal? @db.Decimal(14, 4)
 
   notes         String?
   isDemo        Boolean  @default(false)

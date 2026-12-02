@@ -23,12 +23,12 @@ export const productInputSchema = z.object({
   sellPrice: moneyField.nullable().optional(),
   currency: z.enum(CURRENCIES).default('RUB'),
   supplierName: z.string().trim().max(120).nullable().optional(),
-  logisticsCost: moneyField.default('0'),
-  dutyPct: pctField.default('0'),
-  commissionPct: pctField.default('0'),
-  adCost: moneyField.default('0'),
-  taxPct: pctField.default('0'),
-  otherCost: moneyField.default('0'),
+  logisticsCost: moneyField.nullable().optional(),
+  dutyPct: pctField.nullable().optional(),
+  commissionPct: pctField.nullable().optional(),
+  adCost: moneyField.nullable().optional(),
+  taxPct: pctField.nullable().optional(),
+  otherCost: moneyField.nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
 });
 

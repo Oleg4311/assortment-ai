@@ -71,10 +71,17 @@ export function buildAiInput(contexts: ProductContext[]): AiInput {
     put('marginPct', e.marginPct, ' %');
     put('breakEvenPrice', e.breakEvenPrice, ' RUB');
     if (c.fx) facts[k('fxRate')] = `${c.fx.rate} RUB за 1 ${c.fx.currency} на ${c.fx.rateDate} (${c.fx.source})`;
-    facts[k('logisticsCost')] = `${e.logistics} RUB`;
-    facts[k('commissionPct')] = `${p.commissionPct} %`;
-    facts[k('dutyPct')] = `${p.dutyPct} %`;
-    facts[k('taxPct')] = `${p.taxPct} %`;
+    put('logisticsCost', e.logistics, ' RUB');
+    put('commissionPct', p.commissionPct, ' %');
+    put('dutyPct', p.dutyPct, ' %');
+    put('taxPct', p.taxPct, ' %');
+    put('adCost', e.advertising, ' RUB');
+    put('otherCost', e.otherCost, ' RUB');
+    if (e.approximate) {
+      facts[k('economicsApproximate')] =
+        `true: неизвестны статьи расходов (${e.unknownCosts.join(', ')}); расходы занижены, маржинальный доход и маржинальность — оптимистичная оценка`;
+    }
+    if (e.fxRateDate) facts[k('fxRateDate')] = e.fxRateDate;
 
     const comp = c.competitors;
     facts[k('competitorOffers')] = String(comp.offers.length);

@@ -1,10 +1,12 @@
 import Decimal from 'decimal.js';
-import type { UnitEconomics } from '../finance/finance';
+import { COST_FIELD_LABEL, type UnitEconomics } from '../finance/finance';
 import { daysSince, type CompetitorComparison, type PriceChange } from '../market/market-analysis';
 
 export type FlagCode =
   | 'NO_SELL_PRICE'
   | 'NO_FX_RATE'
+  | 'STALE_FX_RATE'
+  | 'INCOMPLETE_COSTS'
   | 'NEGATIVE_MARGIN'
   | 'LOW_MARGIN'
   | 'NO_MARKET_DATA'
@@ -23,6 +25,7 @@ export const LOW_MARGIN_PCT = 10;
 export const STALE_DAYS = 90;
 export const ABOVE_MARKET_PCT = 20;
 export const RECENT_CHANGE_DAYS = 30;
+export const STALE_FX_DAYS = 7;
 
 /** Детерминированные признаки проблем данных/экономики. Считаются кодом, не нейросетью. */
 export function computeFlags(input: {
@@ -40,6 +43,16 @@ export function computeFlags(input: {
   }
   if (e.missing.includes('fxRate')) {
     flags.push({ code: 'NO_FX_RATE', severity: 'warning', message: 'Нет курса валюты закупки — расчёт в рублях невозможен' });
+  }
+  if (e.unknownCosts.length > 0) {
+    flags.push({
+      code: 'INCOMPLETE_COSTS',
+      severity: 'warning',
+      message: `Неизвестны статьи расходов: ${e.unknownCosts.map((c) => COST_FIELD_LABEL[c]).join(', ')} — расчёт приблизительный, расходы занижены`,
+    });
+  }
+  if (e.fxRateDate && daysSince(e.fxRateDate, now) > STALE_FX_DAYS) {
+    flags.push({ code: 'STALE_FX_RATE', severity: 'warning', message: `Курс валюты закупки от ${e.fxRateDate} старше ${STALE_FX_DAYS} дней` });
   }
   if (e.marginPct !== null) {
     const m = new Decimal(e.marginPct);

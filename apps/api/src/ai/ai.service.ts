@@ -78,10 +78,14 @@ export class AiService {
         `Достигнут суточный лимит обращений к модели (${this.env.AI_DAILY_RUN_LIMIT}). Одинаковые запросы по-прежнему берутся из кэша.`,
       );
     }
+    const userMessage = buildUserMessage(input);
+    if (userMessage.length > this.env.AI_MAX_INPUT_CHARS) {
+      throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'AI_INPUT_TOO_LARGE', 'Слишком много данных для одного запроса: выберите меньше товаров.');
+    }
     const started = Date.now();
     const messages: ChatMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: buildUserMessage(input) },
+      { role: 'user', content: userMessage },
     ];
     let promptTokens: number | null = null;
     let completionTokens: number | null = null;

@@ -125,6 +125,8 @@ export class CsvImportService {
         errors.push(...rowErrors);
         return;
       }
+      const unknownCols = ([['logistics', logisticsCost], ['duty_pct', dutyPct], ['commission_pct', commissionPct], ['ad_cost', adCost], ['tax_pct', taxPct], ['other_cost', otherCost]] as const).filter(([, v]) => v === undefined).map(([k]) => k);
+      if (unknownCols.length) warnings.push({ row, sku, message: `Неизвестные статьи расходов (${unknownCols.join(', ')}) не приравниваются к нулю: расчёт будет приблизительным` });
       if (sellPrice === undefined) warnings.push({ row, sku, field: 'sell_price', message: 'Цена продажи не задана — маржинальность будет неизвестна' });
       else if (currency === 'RUB' && Number(sellPrice) < Number(purchasePrice)) {
         warnings.push({ row, sku, field: 'sell_price', message: 'Цена продажи ниже закупочной' });
@@ -144,7 +146,9 @@ export class CsvImportService {
           sellPrice: sellPrice ?? null,
           currency,
           supplierName: text.supplier || null,
-          logisticsCost, dutyPct, commissionPct, adCost, taxPct, otherCost,
+          // пустая ячейка = «неизвестно» (null), а не 0
+          logisticsCost: logisticsCost ?? null, dutyPct: dutyPct ?? null, commissionPct: commissionPct ?? null,
+          adCost: adCost ?? null, taxPct: taxPct ?? null, otherCost: otherCost ?? null,
           notes: text.notes || null,
         },
       });

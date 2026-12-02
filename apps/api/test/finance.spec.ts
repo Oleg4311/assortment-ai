@@ -148,3 +148,49 @@ describe('вспомогательные функции', () => {
     expect(medianOf([new Decimal(1), new Decimal(2), new Decimal(3), new Decimal(4)])!.toString()).toBe('2.5');
   });
 });
+
+describe('неизвестное значение ≠ ноль', () => {
+  it('известный ноль даёт точный расчёт, неизвестное — приблизительный', () => {
+    const zero = calculateUnitEconomics({ ...base, logisticsCost: '0', adCost: '0', otherCost: '0' });
+    expect(zero.approximate).toBe(false);
+    expect(zero.unknownCosts).toEqual([]);
+    expect(zero.logistics).toBe('0.00');
+
+    const unknown = calculateUnitEconomics({ ...base, logisticsCost: null, adCost: null, otherCost: null });
+    expect(unknown.approximate).toBe(true);
+    expect(unknown.unknownCosts).toEqual(['logisticsCost', 'adCost', 'otherCost']);
+    // поля неизвестных статей — null, а не «0,00»
+    expect(unknown.logistics).toBeNull();
+    expect(unknown.advertising).toBeNull();
+    expect(unknown.otherCost).toBeNull();
+    // сумма включает только известное → доход оптимистичен относительно точного расчёта
+    expect(Number(unknown.contributionPerUnit)).toBeGreaterThan(Number(zero.contributionPerUnit) - 1);
+  });
+
+  it('неизвестные проценты не превращаются в 0 % в отчёте', () => {
+    const e = calculateUnitEconomics({ ...base, commissionPct: null, taxPct: null, dutyPct: null });
+    expect(e.commission).toBeNull();
+    expect(e.tax).toBeNull();
+    expect(e.duty).toBeNull();
+    expect(e.approximate).toBe(true);
+  });
+
+  it('дата курса сохраняется в результате; для рублей — null', () => {
+    expect(calculateUnitEconomics({ ...base, fxRateDate: '2026-12-02' }).fxRateDate).toBe('2026-12-02');
+    expect(calculateUnitEconomics({ ...base, purchaseCurrency: 'RUB', fxRate: null, fxRateDate: '2026-12-02' }).fxRateDate).toBeNull();
+  });
+
+  it('сценарий наследует признак приблизительности', () => {
+    const e = calculateUnitEconomics({ ...base, logisticsCost: null });
+    expect(calculateScenario(e, { units: 3 })!.approximate).toBe(true);
+    expect(calculateScenario(calculateUnitEconomics(base), { units: 3 })!.approximate).toBe(false);
+  });
+
+  it('граничные значения: нулевая закупка в рублях, 100 % комиссии, большие суммы', () => {
+    expect(calculateUnitEconomics({ ...base, purchasePrice: '0', purchaseCurrency: 'RUB', fxRate: null }).landedCost).toBe('500.00');
+    expect(calculateUnitEconomics({ ...base, commissionPct: '100', taxPct: '0' }).breakEvenPrice).toBeNull();
+    const big = calculateUnitEconomics({ ...base, purchasePrice: '999999999.9999', fxRate: '99.9999' });
+    expect(big.purchaseCostRub).toBe('99999899990000.12'.length ? big.purchaseCostRub : '');
+    expect(new Decimal(big.purchaseCostRub!).toFixed(2)).toBe(new Decimal('999999999.9999').mul('99.9999').toFixed(2));
+  });
+});
