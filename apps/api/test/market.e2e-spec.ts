@@ -1,8 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import request from 'supertest';
-import { createTestApp, resetDb, validProduct } from './helpers';
+import { createTestApp, resetDb, validProduct, authedApi, type ApiClient } from './helpers';
 
 const CBR_XML = `<?xml version="1.0" encoding="windows-1251"?><ValCurs Date="02.12.2026" name="x">
 <Valute ID="1"><CharCode>USD</CharCode><Nominal>1</Nominal><Value>80,5000</Value></Valute>
@@ -38,11 +37,12 @@ afterAll(async () => {
 
 describe('Рыночные данные (API)', () => {
   let app: INestApplication;
-  const api = () => request(app.getHttpServer());
+  let api: () => ApiClient;
 
   beforeAll(async () => {
     const base = `http://127.0.0.1:${(cbrServer.address() as AddressInfo).port}`;
     app = await createTestApp({ CBR_URL: `${base}/primary`, CBR_FALLBACK_URL: `${base}/fallback` });
+    api = await authedApi(app);
   });
   afterAll(async () => app.close());
   beforeEach(async () => {

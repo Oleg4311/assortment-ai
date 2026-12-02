@@ -1,6 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { createTestApp, resetDb, validProduct } from './helpers';
+import { createTestApp, resetDb, validProduct, authedApi } from './helpers';
 
 describe('AI без ключа и ограничение частоты', () => {
   it('без OPENAI_API_KEY: статус с инструкцией, анализ — 503, остальное работает', async () => {
@@ -9,7 +8,7 @@ describe('AI без ключа и ограничение частоты', () => 
     const app: INestApplication = await createTestApp();
     try {
       await resetDb(app);
-      const api = () => request(app.getHttpServer());
+      const api = await authedApi(app);
       const st = (await api().get('/api/ai/status').expect(200)).body;
       expect(st.configured).toBe(false);
       expect(st.message).toMatch(/OPENAI_API_KEY/);

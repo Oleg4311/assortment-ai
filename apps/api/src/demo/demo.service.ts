@@ -1,5 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AnalyticsService } from '../analytics/analytics.service';
+import { buildAiInput, hashInput } from '../ai/facts';
+import { CALC_VERSION } from '../finance/finance';
 import { PrismaService } from '../prisma/prisma.service';
+import { buildDemoSampleResult, DEMO_SAMPLE_MODEL } from './demo-sample';
 import { DEMO_PRODUCTS, DEMO_SUPPLIERS } from './demo-data';
 
 const dayOffset = (days: number) => {
@@ -13,7 +18,37 @@ const dayOffset = (days: number) => {
 export class DemoService {
   private readonly logger = new Logger(DemoService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly analytics: AnalyticsService,
+  ) {}
+
+  /** Сохранённый пример AI-анализа для демонстрации без платного API (создаётся один раз) */
+  async ensureSampleAnalysis(): Promise<boolean> {
+    const exists = await this.prisma.analysisRun.findFirst({ where: { model: DEMO_SAMPLE_MODEL }, select: { id: true } });
+    if (exists) return false;
+    const products = await this.prisma.product.findMany({ where: { sku: { in: ['DEMO-FDM-100', 'DEMO-PLA-1K'] } }, select: { id: true } });
+    if (products.length === 0) return false;
+    const ids = products.map((p) => p.id).sort((a, b) => a - b);
+    const input = buildAiInput(await this.analytics.context(ids));
+    const result = buildDemoSampleResult(input);
+    await this.prisma.analysisRun.create({
+      data: {
+        productIds: ids,
+        inputHash: hashInput(input, 'demo-sample', DEMO_SAMPLE_MODEL),
+        input: input as unknown as Prisma.InputJsonValue,
+        calcVersion: CALC_VERSION,
+        promptVersion: 'demo-sample',
+        model: DEMO_SAMPLE_MODEL,
+        status: 'SUCCESS',
+        result: result as unknown as Prisma.InputJsonValue,
+        sources: input.sources as unknown as Prisma.InputJsonValue,
+        durationMs: 0,
+        attempts: 0,
+      },
+    });
+    return true;
+  }
 
   /** Идемпотентная загрузка: существующие SKU не затрагиваются */
   async load(): Promise<{ created: number; skipped: number }> {
@@ -53,6 +88,7 @@ export class DemoService {
       }
       created++;
     }
+    await this.ensureSampleAnalysis();
     this.logger.log(`Демо-данные: создано ${created}, пропущено ${skipped}`);
     return { created, skipped };
   }
@@ -60,6 +96,7 @@ export class DemoService {
   /** Удаляет только демо-записи; пользовательские данные не затрагиваются */
   async remove(): Promise<{ products: number }> {
     const del = await this.prisma.product.deleteMany({ where: { isDemo: true } });
+    await this.prisma.analysisRun.deleteMany({ where: { model: DEMO_SAMPLE_MODEL } });
     await this.prisma.supplier.deleteMany({ where: { isDemo: true, products: { none: {} } } });
     return { products: del.count };
   }

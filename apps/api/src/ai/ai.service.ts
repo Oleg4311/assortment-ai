@@ -30,7 +30,21 @@ export class AiService {
   ) {}
 
   status() {
+    if (this.env.APP_MODE === 'demo') {
+      return {
+        configured: false,
+        demo: true,
+        model: 'demo-sample',
+        promptVersion: PROMPT_VERSION,
+        calcVersion: CALC_VERSION,
+        costTrackingEnabled: false,
+        rateLimitPerMinute: 0,
+        dailyRunLimit: 0,
+        message: 'Публичная демонстрация: вызовы платного AI отключены. В истории анализа доступен сохранённый демонстрационный пример.',
+      };
+    }
     return {
+      demo: false,
       configured: this.client.configured,
       model: this.client.model,
       promptVersion: PROMPT_VERSION,

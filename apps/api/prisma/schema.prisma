@@ -130,3 +130,14 @@ model AnalysisRun {
   @@index([inputHash])
   @@index([createdAt])
 }
+
+/// Серверные сессии владельца. В id хранится SHA-256 от токена из cookie, сам токен в БД не сохраняется.
+model Session {
+  id         String   @id
+  csrfToken  String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+}

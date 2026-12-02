@@ -15,7 +15,7 @@ export async function resetDb() {
   const { PrismaClient } = require('@prisma/client');
   const prisma = new PrismaClient({ datasources: { db: { url: E2E_DATABASE_URL } } });
   try {
-    await prisma.$executeRawUnsafe('TRUNCATE "AnalysisRun","MarketObservation","Product","Supplier","FxRate" RESTART IDENTITY CASCADE');
+    await prisma.$executeRawUnsafe('TRUNCATE "AnalysisRun","MarketObservation","Product","Supplier","FxRate","Session" RESTART IDENTITY CASCADE');
   } finally {
     await prisma.$disconnect();
   }

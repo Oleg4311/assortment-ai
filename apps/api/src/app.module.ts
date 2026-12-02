@@ -10,6 +10,8 @@ import { HealthController } from './health.controller';
 import { MarketModule } from './market/market.module';
 import { PrismaService } from './prisma/prisma.service';
 import { ProductsModule } from './products/products.module';
+import { AuthGuard } from './auth/auth.guard';
+import { AuthModule } from './auth/auth.module';
 
 const env = loadEnv();
 
@@ -23,6 +25,7 @@ class CoreModule {}
 @Module({
   imports: [
     CoreModule,
+    AuthModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.GENERAL_RATE_LIMIT_PER_MIN }]),
     ProductsModule,
     MarketModule,
@@ -30,6 +33,6 @@ class CoreModule {}
     AiModule,
   ],
   controllers: [HealthController, DemoController],
-  providers: [DemoService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [DemoService, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

@@ -31,6 +31,19 @@ const schema = z.object({
   CSV_MAX_BYTES: z.coerce.number().int().positive().default(1_048_576),
   CBR_URL: z.string().url().default('https://www.cbr.ru/scripts/XML_daily.asp'),
   CBR_FALLBACK_URL: z.string().url().default('https://www.cbr-xml-daily.ru/daily_json.js'),
+  /** owner — закрытый режим владельца (вход обязателен); demo — публичный режим только для чтения */
+  APP_MODE: z.enum(['owner', 'demo']).default('owner'),
+  ADMIN_USERNAME: z.string().min(1).default('admin'),
+  /** Пароль владельца (не менее 12 символов); при старте хэшируется в памяти. Лучше задавать ADMIN_PASSWORD_HASH. */
+  ADMIN_PASSWORD: z.string().optional().transform((v) => (v && v.length > 0 ? v : undefined)),
+  /** Хэш scrypt (npm run hash-password -w apps/api) */
+  ADMIN_PASSWORD_HASH: z.string().optional().transform((v) => (v && v.length > 0 ? v : undefined)),
+  SESSION_TTL_HOURS: z.coerce.number().positive().max(168).default(12),
+  SESSION_IDLE_MINUTES: z.coerce.number().positive().max(1440).default(120),
+  /** true — cookie только по HTTPS (обязательно при публичном развёртывании) */
+  COOKIE_SECURE: z.string().optional().transform((v) => v === 'true' || v === '1'),
+  LOGIN_MAX_FAILURES: z.coerce.number().int().positive().default(5),
+  LOGIN_LOCK_MINUTES: z.coerce.number().positive().default(15),
   AUTO_SEED_DEMO: z
     .string()
     .optional()

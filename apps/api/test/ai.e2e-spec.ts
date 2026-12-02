@@ -1,10 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct, type FakeOpenAi } from './helpers';
+import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct, type FakeOpenAi, authedApi, type ApiClient } from './helpers';
 
 let fake: FakeOpenAi;
 let app: INestApplication;
-const api = () => request(app.getHttpServer());
+let api: () => ApiClient;
 
 beforeAll(async () => {
   fake = await startFakeOpenAi();
@@ -19,6 +18,7 @@ beforeAll(async () => {
     OPENAI_PRICE_INPUT_PER_1M: '1',
     OPENAI_PRICE_OUTPUT_PER_1M: '2',
   });
+    api = await authedApi(app);
 });
 afterAll(async () => {
   await app.close();

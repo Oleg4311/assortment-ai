@@ -177,6 +177,7 @@ export interface SourceDescriptor {
 }
 
 export interface AiStatus {
+  demo?: boolean;
   configured: boolean;
   model: string;
   promptVersion: string;

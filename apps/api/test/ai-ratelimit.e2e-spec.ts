@@ -1,5 +1,4 @@
-import request from 'supertest';
-import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct } from './helpers';
+import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct, authedApi } from './helpers';
 
 describe('Ограничение частоты AI-запросов', () => {
   it('после лимита — 429 в едином формате, до обращения к OpenAI', async () => {
@@ -8,7 +7,7 @@ describe('Ограничение частоты AI-запросов', () => {
     const app = await createTestApp({ OPENAI_API_KEY: 'k', OPENAI_BASE_URL: fake.url, AI_RATE_LIMIT_PER_MIN: '2' });
     try {
       await resetDb(app);
-      const api = () => request(app.getHttpServer());
+      const api = await authedApi(app);
       const id = (await api().post('/api/products').send(validProduct()).expect(201)).body.id;
       await api().post('/api/ai/analyze').send({ productIds: [id] }).expect(200);
       await api().post('/api/ai/analyze').send({ productIds: [id] }).expect(200);
