@@ -183,6 +183,7 @@ export interface AiStatus {
   calcVersion: string;
   costTrackingEnabled: boolean;
   rateLimitPerMinute: number;
+  dailyRunLimit: number;
   message: string | null;
 }
 

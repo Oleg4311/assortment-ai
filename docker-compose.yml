@@ -23,6 +23,8 @@ services:
     environment:
       DATABASE_URL: postgresql://assortment:assortment@db:5432/assortment
       PORT: "3000"
+      # за nginx: лимиты частоты считаются по реальному адресу клиента (X-Forwarded-For)
+      TRUST_PROXY: "1"
       CORS_ORIGIN: http://localhost:8080
       # true — загрузить демонстрационные данные (вымышленные, помечены «ДЕМО»)
       AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-true}
@@ -32,6 +34,7 @@ services:
       OPENAI_PRICE_INPUT_PER_1M: ${OPENAI_PRICE_INPUT_PER_1M:-}
       OPENAI_PRICE_OUTPUT_PER_1M: ${OPENAI_PRICE_OUTPUT_PER_1M:-}
       AI_RATE_LIMIT_PER_MIN: ${AI_RATE_LIMIT_PER_MIN:-5}
+      AI_DAILY_RUN_LIMIT: ${AI_DAILY_RUN_LIMIT:-100}
     ports:
       - "3000:3000"
 

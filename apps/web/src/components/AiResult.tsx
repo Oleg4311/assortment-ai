@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CONFIDENCE_LABEL, VERDICT_LABEL, date, dateTime, durationMs } from '../lib/format';
+import { safeHref } from '../lib/safe-url';
 import type { AiClaim, AiRun, Verdict } from '../lib/types';
 import { Badge, Card, CardHeader, Notice } from './ui';
 
@@ -141,8 +142,8 @@ export function AiResultView({ run }: { run: AiRun }) {
             <ul className="max-h-48 space-y-1 overflow-auto text-xs">
               {run.sources.map((s, i) => (
                 <li key={i}>
-                  {s.url ? (
-                    <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
+                  {safeHref(s.url) ? (
+                    <a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
                       {s.label}
                     </a>
                   ) : (

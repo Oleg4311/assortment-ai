@@ -17,6 +17,7 @@ import {
   useSaveObservation,
   useScenario,
 } from '../lib/queries';
+import { safeHref } from '../lib/safe-url';
 import type { Observation, ProductDetail } from '../lib/types';
 
 const tooltipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--fg)' };
@@ -319,7 +320,7 @@ function MarketSection({ p }: { p: ProductDetail }) {
                             <td className="num py-1.5 text-right">{rub(o.priceRub)}</td>
                             <td className="py-1.5 pl-4">{date(o.observedAt)}</td>
                             <td className="py-1.5">
-                              <a href={o.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-accent hover:underline">
+                              <a href={safeHref(o.sourceUrl)} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-accent hover:underline">
                                 ссылка <ExternalLink className="size-3" />
                               </a>
                             </td>
@@ -379,7 +380,7 @@ function ObservationList({ productId, onDelete }: { productId: number; onDelete:
               <tr key={o.id} className="border-t border-line">
                 <td className="px-3 py-1.5">{o.kind === 'SUPPLIER_PRICE' ? 'Поставщик' : 'Конкурент'}</td>
                 <td className="px-3 py-1.5">
-                  <a href={o.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
+                  <a href={safeHref(o.sourceUrl)} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
                     {o.sourceName}
                   </a>
                 </td>

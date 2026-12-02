@@ -10,6 +10,7 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
@@ -26,11 +27,12 @@
   --line: #e2e5ea;
   --fg: #151a23;
   --muted: #5b6575;
-  --accent: #2563eb;
+  --accent: #1d4ed8;
   --accent-soft: #e8efff;
-  --good: #15803d;
+  --accent-fg: #ffffff;
+  --good: #166534;
   --good-soft: #e3f5ea;
-  --warn: #a15c00;
+  --warn: #8a4f00;
   --warn-soft: #fdf0d6;
   --bad: #b42318;
   --bad-soft: #fde8e6;
@@ -51,6 +53,7 @@
   --muted: #9aa5b6;
   --accent: #6b9bff;
   --accent-soft: #1b2a4a;
+  --accent-fg: #0b1220;
   --good: #4ade80;
   --good-soft: #14301f;
   --warn: #fbbf24;

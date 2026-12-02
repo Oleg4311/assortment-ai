@@ -36,7 +36,7 @@ export function Button({
   ...rest
 }: { variant?: BtnVariant; loading?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const styles: Record<BtnVariant, string> = {
-    primary: 'bg-accent text-white hover:opacity-90 border-transparent',
+    primary: 'bg-accent text-accent-fg hover:opacity-90 border-transparent',
     secondary: 'bg-surface text-fg border-line hover:bg-surface2',
     ghost: 'bg-transparent text-muted border-transparent hover:bg-surface2 hover:text-fg',
     danger: 'bg-surface text-bad border-line hover:bg-bad-soft',
