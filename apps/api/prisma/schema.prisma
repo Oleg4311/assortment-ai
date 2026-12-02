@@ -1,0 +1,131 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Category {
+  PRINTER
+  FILAMENT
+  PARTS
+  CONSUMABLES
+}
+
+enum ObservationKind {
+  SUPPLIER_PRICE
+  COMPETITOR_PRICE
+}
+
+enum AnalysisStatus {
+  SUCCESS
+  FAILED
+}
+
+model Supplier {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  country   String?
+  url       String?
+  isDemo    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id            Int      @id @default(autoincrement())
+  sku           String   @unique
+  name          String
+  category      Category
+  brand         String
+  model         String
+  /// Закупочная цена за единицу в валюте `currency`
+  purchasePrice Decimal  @db.Decimal(14, 4)
+  /// Цена продажи за единицу, всегда в рублях (null — не задана)
+  sellPrice     Decimal? @db.Decimal(14, 4)
+  currency      String   @default("RUB") @db.VarChar(3)
+  supplierId    Int?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  // Допущения по расходам на единицу (рубли), проценты — доля от цены продажи/закупки
+  logisticsCost Decimal  @default(0) @db.Decimal(14, 4)
+  dutyPct       Decimal  @default(0) @db.Decimal(7, 4)
+  commissionPct Decimal  @default(0) @db.Decimal(7, 4)
+  adCost        Decimal  @default(0) @db.Decimal(14, 4)
+  taxPct        Decimal  @default(0) @db.Decimal(7, 4)
+  otherCost     Decimal  @default(0) @db.Decimal(14, 4)
+
+  notes         String?
+  isDemo        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  observations  MarketObservation[]
+
+  @@index([category])
+  @@index([brand])
+  @@index([supplierId])
+}
+
+model FxRate {
+  id         Int      @id @default(autoincrement())
+  currency   String   @db.VarChar(3)
+  /// Рублей за 1 единицу валюты (уже с учётом номинала)
+  rate       Decimal  @db.Decimal(18, 8)
+  rateDate   DateTime @db.Date
+  source     String
+  sourceUrl  String?
+  fetchedAt  DateTime @default(now())
+
+  @@unique([currency, rateDate, source])
+  @@index([currency, rateDate])
+}
+
+model MarketObservation {
+  id          Int             @id @default(autoincrement())
+  productId   Int
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind        ObservationKind
+  /// Название источника (магазин, поставщик, прайс-лист)
+  sourceName  String
+  sourceUrl   String
+  price       Decimal         @db.Decimal(14, 4)
+  currency    String          @db.VarChar(3)
+  /// Значение в исходном виде, как было получено (строка)
+  rawValue    String
+  /// Дата получения данных из источника
+  observedAt  DateTime        @db.Date
+  verified    Boolean         @default(false)
+  note        String?
+  isDemo      Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+
+  @@index([productId, kind, observedAt])
+}
+
+model AnalysisRun {
+  id               Int            @id @default(autoincrement())
+  productIds       Int[]
+  inputHash        String
+  input            Json
+  calcVersion      String
+  promptVersion    String
+  model            String
+  status           AnalysisStatus
+  result           Json?
+  error            String?
+  sources          Json
+  durationMs       Int
+  promptTokens     Int?
+  completionTokens Int?
+  /// Стоимость в USD, если заданы тарифы в окружении; иначе null
+  costUsd          Decimal?       @db.Decimal(12, 6)
+  attempts         Int            @default(1)
+  createdAt        DateTime       @default(now())
+
+  @@index([inputHash])
+  @@index([createdAt])
+}

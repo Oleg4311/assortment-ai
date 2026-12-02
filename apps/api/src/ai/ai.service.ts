@@ -1,0 +1,186 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { AnalysisRun, Prisma } from '@prisma/client';
+import { z } from 'zod';
+import { AnalyticsService } from '../analytics/analytics.service';
+import { AppError, notFound } from '../common/errors';
+import { parseWith } from '../common/zod';
+import { ENV, type Env } from '../config/env';
+import { CALC_VERSION } from '../finance/finance';
+import { PrismaService } from '../prisma/prisma.service';
+import { buildAiInput, hashInput, type AiInput } from './facts';
+import { OpenAiClient, type ChatMessage, type ChatResult } from './openai.client';
+import { applyGuards, OutputValidationError, validateOutput, type AiResult } from './output';
+import { buildRepairMessage, buildUserMessage, PROMPT_VERSION, SYSTEM_PROMPT } from './prompt';
+
+export const analyzeSchema = z.object({
+  productIds: z.array(z.number().int().positive()).min(1).max(10),
+  /** true — игнорировать сохранённый результат для идентичных входных данных (платный повторный запрос) */
+  force: z.boolean().default(false),
+});
+
+@Injectable()
+export class AiService {
+  private readonly inflight = new Map<string, Promise<ReturnType<AiService['serialize']>>>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly analytics: AnalyticsService,
+    private readonly client: OpenAiClient,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  status() {
+    return {
+      configured: this.client.configured,
+      model: this.client.model,
+      promptVersion: PROMPT_VERSION,
+      calcVersion: CALC_VERSION,
+      costTrackingEnabled: this.env.OPENAI_PRICE_INPUT_PER_1M !== undefined && this.env.OPENAI_PRICE_OUTPUT_PER_1M !== undefined,
+      rateLimitPerMinute: this.env.AI_RATE_LIMIT_PER_MIN,
+      message: this.client.configured
+        ? null
+        : 'AI-анализ не настроен: задайте OPENAI_API_KEY в серверном окружении (см. .env.example) и перезапустите API. Остальные разделы работают без ключа.',
+    };
+  }
+
+  async analyze(body: unknown) {
+    const data = parseWith(analyzeSchema, body);
+    if (!this.client.configured) await this.client.chat([]); // бросает AI_NOT_CONFIGURED
+    const ids = [...new Set(data.productIds)];
+    const contexts = await this.analytics.context(ids);
+    if (contexts.length !== ids.length) throw notFound('Один из товаров');
+    const input = buildAiInput(contexts);
+    const inputHash = hashInput(input, PROMPT_VERSION, this.client.model);
+
+    if (!data.force) {
+      const cached = await this.prisma.analysisRun.findFirst({
+        where: { inputHash, status: 'SUCCESS' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (cached) return { ...this.serialize(cached, true), cached: true };
+    }
+    const pending = this.inflight.get(inputHash);
+    if (pending) return { ...(await pending), cached: true };
+
+    const job = this.run(ids, input, inputHash).finally(() => this.inflight.delete(inputHash));
+    this.inflight.set(inputHash, job);
+    return { ...(await job), cached: false };
+  }
+
+  private async run(ids: number[], input: AiInput, inputHash: string) {
+    const started = Date.now();
+    const messages: ChatMessage[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: buildUserMessage(input) },
+    ];
+    let promptTokens: number | null = null;
+    let completionTokens: number | null = null;
+    let attempts = 0;
+    let model = this.client.model;
+    const addUsage = (r: ChatResult) => {
+      attempts += r.attempts;
+      model = r.model;
+      if (r.promptTokens !== null) promptTokens = (promptTokens ?? 0) + r.promptTokens;
+      if (r.completionTokens !== null) completionTokens = (completionTokens ?? 0) + r.completionTokens;
+    };
+    const finish = async (status: 'SUCCESS' | 'FAILED', result: AiResult | null, error: string | null) => {
+      const row = await this.prisma.analysisRun.create({
+        data: {
+          productIds: ids,
+          inputHash,
+          input: input as unknown as Prisma.InputJsonValue,
+          calcVersion: CALC_VERSION,
+          promptVersion: PROMPT_VERSION,
+          model,
+          status,
+          result: result ? (result as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
+          error,
+          sources: input.sources as unknown as Prisma.InputJsonValue,
+          durationMs: Date.now() - started,
+          promptTokens,
+          completionTokens,
+          costUsd: this.cost(promptTokens, completionTokens),
+          attempts,
+        },
+      });
+      return row;
+    };
+
+    try {
+      let reply = await this.client.chat(messages);
+      addUsage(reply);
+      let problems: string[] = [];
+      for (let repair = 0; repair < 2; repair++) {
+        try {
+          const raw = JSON.parse(reply.content) as unknown;
+          const valid = validateOutput(raw, input);
+          const row = await finish('SUCCESS', applyGuards(valid, input), null);
+          return this.serialize(row, true);
+        } catch (e) {
+          if (e instanceof SyntaxError) problems = ['ответ не является корректным JSON'];
+          else if (e instanceof OutputValidationError) problems = e.problems;
+          else throw e;
+        }
+        if (repair === 1) break;
+        messages.push({ role: 'assistant', content: reply.content }, { role: 'user', content: buildRepairMessage(problems) });
+        reply = await this.client.chat(messages);
+        addUsage(reply);
+      }
+      throw new AppError(
+        HttpStatus.BAD_GATEWAY,
+        'AI_INVALID_OUTPUT',
+        `Модель вернула ответ, не прошедший проверку: ${problems.join('; ')}`,
+      );
+    } catch (e) {
+      const err =
+        e instanceof AppError ? e : new AppError(HttpStatus.INTERNAL_SERVER_ERROR, 'INTERNAL', 'Внутренняя ошибка AI-анализа');
+      if (err.code !== 'AI_NOT_CONFIGURED') await finish('FAILED', null, `${err.code}: ${err.message}`);
+      throw err;
+    }
+  }
+
+  private cost(promptTokens: number | null, completionTokens: number | null): string | null {
+    const pin = this.env.OPENAI_PRICE_INPUT_PER_1M;
+    const pout = this.env.OPENAI_PRICE_OUTPUT_PER_1M;
+    if (pin === undefined || pout === undefined || promptTokens === null || completionTokens === null) return null;
+    return ((promptTokens * pin + completionTokens * pout) / 1_000_000).toFixed(6);
+  }
+
+  serialize(r: AnalysisRun, withInput: boolean) {
+    return {
+      id: r.id,
+      productIds: r.productIds,
+      status: r.status,
+      result: r.result as AiResult | null,
+      error: r.error,
+      model: r.model,
+      promptVersion: r.promptVersion,
+      calcVersion: r.calcVersion,
+      sources: r.sources as unknown as AiInput['sources'],
+      durationMs: r.durationMs,
+      promptTokens: r.promptTokens,
+      completionTokens: r.completionTokens,
+      costUsd: r.costUsd?.toString() ?? null,
+      attempts: r.attempts,
+      inputHash: r.inputHash,
+      createdAt: r.createdAt.toISOString(),
+      ...(withInput ? { input: r.input as unknown as AiInput } : {}),
+    };
+  }
+
+  async listRuns(rawProductId?: string) {
+    const productId = rawProductId ? Number(rawProductId) : undefined;
+    const rows = await this.prisma.analysisRun.findMany({
+      where: productId ? { productIds: { has: productId } } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return rows.map((r) => this.serialize(r, false));
+  }
+
+  async getRun(id: number) {
+    const r = await this.prisma.analysisRun.findUnique({ where: { id } });
+    if (!r) throw notFound('Запуск анализа');
+    return this.serialize(r, true);
+  }
+}

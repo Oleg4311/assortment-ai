@@ -1,0 +1,26 @@
+{
+  "name": "assortment-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ассортимент AI — оценка перспективности закупок 3D-печатных товаров с LLM-аналитикой",
+  "license": "MIT",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "e2e"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:db": "node scripts/dev-db.mjs",
+    "dev:api": "npm run start:dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
+    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
+    "test": "npm test -w apps/api && npm test -w apps/web",
+    "test:e2e": "npm test -w e2e",
+    "db:migrate": "npm run prisma:deploy -w apps/api"
+  }
+}
