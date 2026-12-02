@@ -9,6 +9,7 @@ export class AppError extends HttpException {
     public readonly details?: unknown,
   ) {
     super({ error: { code, message, details } }, status);
+    this.message = message;
   }
 }
 

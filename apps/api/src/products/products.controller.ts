@@ -1,3 +1,4 @@
+import { ParseIdPipe } from '../common/id.pipe';
 import {
   Body,
   Controller,
@@ -6,7 +7,6 @@ import {
   Header,
   HttpCode,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -16,6 +16,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
+import { ZodBody } from '../common/swagger';
+import { productInputSchema, productUpdateSchema } from './product.schema';
 import { CsvImportService } from './csv-import.service';
 import { ProductsService } from './products.service';
 
@@ -58,29 +60,31 @@ export class ProductsController {
   }
 
   @Get(':id')
-  get(@Param('id', ParseIntPipe) id: number) {
+  get(@Param('id', ParseIdPipe) id: number) {
     return this.products.get(id);
   }
 
   @Get(':id/scenario')
   @ApiOperation({ summary: 'Сценарий при заданном пользователем количестве (не прогноз спроса)' })
-  scenario(@Param('id', ParseIntPipe) id: number, @Query() query: unknown) {
+  scenario(@Param('id', ParseIdPipe) id: number, @Query() query: unknown) {
     return this.products.scenario(id, query);
   }
 
   @Post()
+  @ZodBody(productInputSchema)
   create(@Body() body: unknown) {
     return this.products.create(body);
   }
 
   @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+  @ZodBody(productUpdateSchema)
+  update(@Param('id', ParseIdPipe) id: number, @Body() body: unknown) {
     return this.products.update(id, body);
   }
 
   @Delete(':id')
   @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(@Param('id', ParseIdPipe) id: number) {
     await this.products.remove(id);
   }
 }

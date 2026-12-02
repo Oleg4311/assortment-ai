@@ -20,7 +20,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (typeof response === 'object' && response !== null && 'error' in response && typeof (response as { error: unknown }).error === 'object') {
         return { status, body: response };
       }
-      if (status === HttpStatus.TOO_MANY_REQUESTS) {
+      if (status === HttpStatus.TOO_MANY_REQUESTS && !(typeof response === 'object' && response !== null && 'error' in response)) {
         return {
           status,
           body: { error: { code: 'RATE_LIMITED', message: 'Слишком много запросов. Повторите позже.' } },
@@ -32,8 +32,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
           : ((response as { message?: string | string[] }).message ?? exception.message);
       return {
         status,
-        body: { error: { code: status === 404 ? 'NOT_FOUND' : 'HTTP_ERROR', message: Array.isArray(message) ? message.join('; ') : message } },
+        body: { error: { code: status === 404 ? 'NOT_FOUND' : status === 413 ? 'PAYLOAD_TOO_LARGE' : 'HTTP_ERROR', message: Array.isArray(message) ? message.join('; ') : message } },
       };
+    }
+    const http = exception as { status?: number; statusCode?: number; type?: string } | null;
+    const httpStatus = http?.status ?? http?.statusCode;
+    if (typeof httpStatus === 'number' && httpStatus >= 400 && httpStatus < 500 && typeof http?.type === 'string') {
+      // ошибки body-parser (http-errors): слишком большое тело, битый JSON
+      return httpStatus === 413
+        ? { status: 413, body: { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Слишком большой запрос' } } }
+        : { status: 400, body: { error: { code: 'BAD_REQUEST', message: 'Не удалось разобрать тело запроса' } } };
     }
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === 'P2002') {

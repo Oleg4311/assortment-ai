@@ -17,6 +17,8 @@ const schema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),
   AI_RETRY_BASE_MS: z.coerce.number().int().nonnegative().default(500),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  /** Максимум обращений к модели за 24 часа (кэшированные ответы не считаются) — защита бюджета */
+  AI_DAILY_RUN_LIMIT: z.coerce.number().int().positive().default(100),
   AI_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(5),
   /** Тарифы модели, USD за 1 млн токенов. Не заданы — стоимость показывается как «неизвестна». */
   OPENAI_PRICE_INPUT_PER_1M: optionalNumber,

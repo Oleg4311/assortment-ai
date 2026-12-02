@@ -12,6 +12,9 @@ export function parseWith<T extends ZodType>(schema: T, data: unknown): z.infer<
   return result.data;
 }
 
+/** Верхняя граница денежных значений: с запасом укладывается в Decimal(14,4) */
+export const MAX_DECIMAL = 1_000_000_000;
+
 export const CURRENCIES = ['RUB', 'USD', 'EUR', 'CNY'] as const;
 export type CurrencyCode = (typeof CURRENCIES)[number];
 
@@ -22,4 +25,5 @@ export const decimalInput = (opts: { min?: number; max?: number } = {}) =>
     .transform((v) => (typeof v === 'number' ? String(v) : v.trim().replace(/\s/g, '').replace(',', '.')))
     .refine((v) => /^-?\d+(\.\d+)?$/.test(v), 'Ожидается число')
     .refine((v) => opts.min === undefined || Number(v) >= opts.min, `Не меньше ${opts.min}`)
-    .refine((v) => opts.max === undefined || Number(v) <= opts.max, `Не больше ${opts.max}`);
+    .refine((v) => Number(v) <= (opts.max ?? MAX_DECIMAL), `Не больше ${opts.max ?? MAX_DECIMAL}`)
+    .refine((v) => v.replace(/^-/, '').split('.')[0].length <= 12 && (v.split('.')[1] ?? '').length <= 4, 'Слишком много знаков');

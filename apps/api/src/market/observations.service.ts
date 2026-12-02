@@ -156,7 +156,7 @@ export class ObservationsService {
   async importPriceList(file: Express.Multer.File | undefined, dryRun: boolean) {
     if (!file) throw badRequest('FILE_REQUIRED', 'Приложите CSV-файл в поле file');
     if (file.size > this.env.CSV_MAX_BYTES) {
-      throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'FILE_TOO_LARGE', 'Файл слишком большой');
+      throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'PAYLOAD_TOO_LARGE', 'Файл слишком большой');
     }
     let parsed;
     try {

@@ -24,6 +24,17 @@ const CATEGORY_ALIASES: Record<string, (typeof CATEGORIES)[number]> = {
 const REQUIRED = ['sku', 'name', 'category', 'brand', 'model', 'purchase_price'];
 const TEXT_FIELDS = ['sku', 'name', 'brand', 'model', 'supplier', 'notes'] as const;
 
+function describeError(e: unknown): string {
+  if (e instanceof AppError) {
+    const details = e.details;
+    if (Array.isArray(details)) {
+      return details.map((d: { field?: string; message?: string }) => `${d.field ?? ''}: ${d.message ?? ''}`).join('; ');
+    }
+    return e.message;
+  }
+  return 'Ошибка сохранения';
+}
+
 @Injectable()
 export class CsvImportService {
   constructor(
@@ -40,7 +51,7 @@ export class CsvImportService {
   async import(file: Express.Multer.File | undefined, dryRun: boolean) {
     if (!file) throw badRequest('FILE_REQUIRED', 'Приложите CSV-файл в поле file');
     if (file.size > this.env.CSV_MAX_BYTES) {
-      throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'FILE_TOO_LARGE', 'Файл слишком большой');
+      throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'PAYLOAD_TOO_LARGE', 'Файл слишком большой');
     }
     let parsed;
     try {
@@ -158,7 +169,7 @@ export class CsvImportService {
             created++;
           }
         } catch (e) {
-          errors.push({ row, sku: data.sku, message: e instanceof Error ? e.message : 'Ошибка сохранения' });
+          errors.push({ row, sku: data.sku, message: describeError(e) });
         }
       }
     }

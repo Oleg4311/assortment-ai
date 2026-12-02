@@ -37,6 +37,7 @@ export class AiService {
       calcVersion: CALC_VERSION,
       costTrackingEnabled: this.env.OPENAI_PRICE_INPUT_PER_1M !== undefined && this.env.OPENAI_PRICE_OUTPUT_PER_1M !== undefined,
       rateLimitPerMinute: this.env.AI_RATE_LIMIT_PER_MIN,
+      dailyRunLimit: this.env.AI_DAILY_RUN_LIMIT,
       message: this.client.configured
         ? null
         : 'AI-анализ не настроен: задайте OPENAI_API_KEY в серверном окружении (см. .env.example) и перезапустите API. Остальные разделы работают без ключа.',
@@ -68,6 +69,15 @@ export class AiService {
   }
 
   private async run(ids: number[], input: AiInput, inputHash: string) {
+    const since = new Date(Date.now() - 24 * 3600 * 1000);
+    const used = await this.prisma.analysisRun.count({ where: { createdAt: { gte: since } } });
+    if (used >= this.env.AI_DAILY_RUN_LIMIT) {
+      throw new AppError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'AI_BUDGET_EXCEEDED',
+        `Достигнут суточный лимит обращений к модели (${this.env.AI_DAILY_RUN_LIMIT}). Одинаковые запросы по-прежнему берутся из кэша.`,
+      );
+    }
     const started = Date.now();
     const messages: ChatMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },

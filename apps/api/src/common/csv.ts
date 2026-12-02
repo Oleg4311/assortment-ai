@@ -41,7 +41,11 @@ export function parseCsv(buffer: Buffer): ParsedCsv {
   if (!firstLine.trim()) throw new CsvParseError('Файл пуст или не содержит заголовка');
   try {
     const records = parse(text, {
-      columns: (header: string[]) => header.map((h) => h.trim().toLowerCase()),
+      columns: (header: string[]) => {
+        const names = header.map((h) => h.trim().toLowerCase());
+        if (names.some((n) => ['__proto__', 'constructor', 'prototype'].includes(n))) throw new Error('недопустимое имя колонки');
+        return names;
+      },
       delimiter: detectDelimiter(firstLine),
       skip_empty_lines: true,
       relax_column_count: false,

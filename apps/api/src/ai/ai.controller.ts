@@ -1,7 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { ParseIdPipe } from '../common/id.pipe';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { AiService } from './ai.service';
+import { ZodBody } from '../common/swagger';
+import { AiService, analyzeSchema } from './ai.service';
 
 const AI_LIMIT = Number(process.env.AI_RATE_LIMIT_PER_MIN ?? 5);
 
@@ -19,6 +21,7 @@ export class AiController {
   @Post('analyze')
   @HttpCode(200)
   @Throttle({ default: { limit: AI_LIMIT, ttl: 60_000 } })
+  @ZodBody(analyzeSchema)
   @ApiOperation({
     summary: 'AI-анализ товара или группы товаров',
     description:
@@ -35,7 +38,7 @@ export class AiController {
   }
 
   @Get('runs/:id')
-  run(@Param('id', ParseIntPipe) id: number) {
+  run(@Param('id', ParseIdPipe) id: number) {
     return this.ai.getRun(id);
   }
 }

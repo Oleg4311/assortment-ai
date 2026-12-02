@@ -1,3 +1,4 @@
+import { ParseIdPipe } from '../common/id.pipe';
 import {
   Body,
   Controller,
@@ -5,7 +6,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -15,8 +15,10 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
+import { ZodBody } from '../common/swagger';
 import { FxService } from './fx.service';
-import { ObservationsService } from './observations.service';
+import { manualFxSchema } from './fx.service';
+import { ObservationsService, observationSchema } from './observations.service';
 import { buildDefaultRegistry } from './sources';
 
 const MAX_UPLOAD = Number(process.env.CSV_MAX_BYTES ?? 1_048_576);
@@ -56,6 +58,7 @@ export class MarketController {
   }
 
   @Put('market/fx/manual')
+  @ZodBody(manualFxSchema)
   @ApiOperation({ summary: 'Ввести курс вручную (помечается как «Ручной ввод»)' })
   manual(@Body() body: unknown) {
     return this.fx.setManual(body);
@@ -71,25 +74,26 @@ export class MarketController {
   }
 
   @Get('products/:id/observations')
-  list(@Param('id', ParseIntPipe) id: number) {
+  list(@Param('id', ParseIdPipe) id: number) {
     return this.observations.list(id);
   }
 
   @Post('products/:id/observations')
+  @ZodBody(observationSchema)
   @ApiOperation({ summary: 'Добавить цену поставщика или конкурента со ссылкой на источник' })
-  create(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+  create(@Param('id', ParseIdPipe) id: number, @Body() body: unknown) {
     return this.observations.create(id, body);
   }
 
   @Delete('products/:id/observations/:obsId')
   @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number, @Param('obsId', ParseIntPipe) obsId: number) {
+  async remove(@Param('id', ParseIdPipe) id: number, @Param('obsId', ParseIdPipe) obsId: number) {
     await this.observations.remove(id, obsId);
   }
 
   @Get('products/:id/market')
   @ApiOperation({ summary: 'Сравнение с конкурентами и изменения цен' })
-  market(@Param('id', ParseIntPipe) id: number) {
+  market(@Param('id', ParseIdPipe) id: number) {
     return this.observations.marketView(id);
   }
 }
