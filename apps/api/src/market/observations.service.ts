@@ -6,6 +6,8 @@ import { AppError, badRequest, notFound } from '../common/errors';
 import { CURRENCIES, decimalInput, parseWith } from '../common/zod';
 import { ENV, type Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import { computeFlags } from '../analytics/flags';
+import { EconomicsService } from '../finance/economics.service';
 import { FxService } from './fx.service';
 import {
   compareWithCompetitors,
@@ -66,6 +68,7 @@ export class ObservationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fx: FxService,
+    private readonly economics: EconomicsService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -120,11 +123,14 @@ export class ObservationsService {
     const competitors = compareWithCompetitors(product.sellPrice?.toString() ?? null, likes, fxMap);
     const supplierObs = likes.filter((o) => o.kind === 'SUPPLIER_PRICE');
     const latestSupplier = [...supplierObs].sort((a, b) => b.observedAt.localeCompare(a.observedAt) || b.id - a.id)[0] ?? null;
+    const priceChanges = detectPriceChanges(likes);
+    const economics = this.economics.compute(product, rates.get(product.currency)?.rate ?? null);
     return {
       productId,
+      flags: computeFlags({ isDemo: product.isDemo, economics, competitors, priceChanges }),
       competitors,
       latestSupplierPrice: latestSupplier,
-      priceChanges: detectPriceChanges(likes),
+      priceChanges,
       /** Ряды для графика динамики цен: источник → точки */
       series: this.series(likes),
       observationCount: likes.length,

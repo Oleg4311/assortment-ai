@@ -175,7 +175,23 @@ export class AiService {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
-    return rows.map((r) => this.serialize(r, false));
+    return rows.map((r) => ({ ...this.serialize(r, false), brief: this.brief(r) }));
+  }
+
+  /** Краткая сводка запуска для списка/сравнения версий: вердикт и маржинальность по каждому товару */
+  private brief(r: AnalysisRun) {
+    const result = r.result as AiResult | null;
+    const facts = (r.input as unknown as AiInput).facts ?? {};
+    const names = new Map(((r.input as unknown as AiInput).products ?? []).map((p) => [p.productId, p]));
+    return (result?.items ?? []).map((i) => ({
+      productId: i.productId,
+      sku: names.get(i.productId)?.sku ?? null,
+      name: names.get(i.productId)?.name ?? null,
+      verdict: i.verdict,
+      confidence: i.confidence,
+      marginPct: facts[`p${i.productId}.marginPct`] ?? null,
+      sellPrice: facts[`p${i.productId}.sellPrice`] ?? null,
+    }));
   }
 
   async getRun(id: number) {

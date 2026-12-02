@@ -1,0 +1,52 @@
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+const BASE = import.meta.env.VITE_API_URL ?? '/api';
+
+async function parse<T>(res: Response): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    /* не JSON */
+  }
+  if (!res.ok) {
+    const err = (json as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
+    throw new ApiError(res.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `Ошибка сервера (${res.status})`, err?.details);
+  }
+  return json as T;
+}
+
+export async function api<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: init?.method ?? 'GET',
+      headers: init?.body !== undefined ? { 'content-type': 'application/json' } : undefined,
+      body: init?.form ?? (init?.body !== undefined ? JSON.stringify(init.body) : undefined),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Нет связи с сервером. Проверьте, что API запущен.');
+  }
+  return parse<T>(res);
+}
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === 'VALIDATION_ERROR' && Array.isArray(e.details)) {
+      return `${e.message}: ${(e.details as Array<{ field: string; message: string }>).map((d) => `${d.field} — ${d.message}`).join('; ')}`;
+    }
+    return e.message;
+  }
+  return e instanceof Error ? e.message : 'Неизвестная ошибка';
+}

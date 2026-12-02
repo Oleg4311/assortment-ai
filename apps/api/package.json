@@ -5,7 +5,7 @@
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
-    "start:dev": "prisma generate && tsx watch src/main.ts",
+    "start:dev": "prisma generate && tsc-watch -p tsconfig.build.json --onSuccess \"node dist/main.js\"",
     "start:prod": "prisma migrate deploy && node dist/main.js",
     "lint": "eslint src test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -42,6 +42,7 @@
     "prisma": "^6.19.0",
     "supertest": "^7.1.0",
     "ts-jest": "^29.4.0",
+    "tsc-watch": "^7.2.1",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.40.0"
