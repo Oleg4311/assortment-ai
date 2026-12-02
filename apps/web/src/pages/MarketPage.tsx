@@ -5,6 +5,7 @@ import { Badge, Button, Card, CardHeader, ErrorState, Field, Input, Notice, Sele
 import { errorMessage } from '../lib/api';
 import { date } from '../lib/format';
 import { useFx, useManualFx, useSources, useSyncFx } from '../lib/queries';
+import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
 import { PRICE_LIST_TEMPLATE } from '../lib/templates';
 
 export function MarketPage() {
@@ -12,6 +13,7 @@ export function MarketPage() {
   const sources = useSources();
   const sync = useSyncFx();
   const manual = useManualFx();
+  const readOnly = useReadOnly();
   const [showImport, setShowImport] = useState(false);
   const [m, setM] = useState({ currency: 'USD', rate: '' });
 
@@ -32,7 +34,7 @@ export function MarketPage() {
           <CardHeader
             title="Курсы валют ЦБ РФ"
             action={
-              <Button loading={sync.isPending} onClick={() => sync.mutate()}>
+              <Button loading={sync.isPending} onClick={() => sync.mutate()} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
                 <RefreshCw className="size-4" /> Загрузить курсы
               </Button>
             }
@@ -79,7 +81,7 @@ export function MarketPage() {
               <Field label="Рублей за 1 ед.">
                 <Input value={m.rate} onChange={(e) => setM({ ...m, rate: e.target.value })} inputMode="decimal" required aria-label="Курс" />
               </Field>
-              <Button type="submit" loading={manual.isPending}>
+              <Button type="submit" loading={manual.isPending} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
                 Сохранить
               </Button>
             </form>
@@ -94,7 +96,7 @@ export function MarketPage() {
             <p className="text-muted">
               Каждая строка сохраняется как наблюдение цены поставщика со ссылкой на источник, датой, валютой и исходным значением. Повторная загрузка нового прайса позволяет отслеживать изменения закупочных цен.
             </p>
-            <Button variant="primary" onClick={() => setShowImport(true)}>
+            <Button variant="primary" onClick={() => setShowImport(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
               <Upload className="size-4" /> Загрузить прайс-лист
             </Button>
             <p className="text-xs text-muted">Цены конкурентов добавляются на карточке товара: со ссылкой, датой и отметкой «проверено».</p>

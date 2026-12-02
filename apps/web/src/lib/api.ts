@@ -11,6 +11,14 @@ export class ApiError extends Error {
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
+/** CSRF-токен текущей сессии (хранится только в памяти страницы; cookie сессии недоступна скриптам) */
+let csrfToken: string | null = null;
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+export const UNAUTHORIZED_EVENT = 'app:unauthorized';
+
 async function parse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -22,17 +30,23 @@ async function parse<T>(res: Response): Promise<T> {
   }
   if (!res.ok) {
     const err = (json as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
+    if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     throw new ApiError(res.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `Ошибка сервера (${res.status})`, err?.details);
   }
   return json as T;
 }
 
 export async function api<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<T> {
+  const method = init?.method ?? 'GET';
+  const headers: Record<string, string> = {};
+  if (init?.body !== undefined) headers['content-type'] = 'application/json';
+  if (method !== 'GET' && csrfToken) headers['x-csrf-token'] = csrfToken;
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
-      method: init?.method ?? 'GET',
-      headers: init?.body !== undefined ? { 'content-type': 'application/json' } : undefined,
+      method,
+      headers,
+      credentials: 'same-origin',
       body: init?.form ?? (init?.body !== undefined ? JSON.stringify(init.body) : undefined),
     });
   } catch {

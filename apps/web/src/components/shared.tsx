@@ -3,8 +3,13 @@ import { marginTone, pct } from '../lib/format';
 import type { Flag } from '../lib/types';
 import { Badge } from './ui';
 
-export function MarginBadge({ value }: { value: string | null }) {
-  return <Badge tone={marginTone(value)}>{pct(value)}</Badge>;
+export function MarginBadge({ value, approximate }: { value: string | null; approximate?: boolean }) {
+  return (
+    <Badge tone={marginTone(value)} title={approximate ? 'Приблизительно: часть расходов неизвестна, реальная маржинальность может быть ниже' : undefined}>
+      {approximate && value !== null ? '≤ ' : ''}
+      {pct(value)}
+    </Badge>
+  );
 }
 
 export function FlagBadges({ flags, max = 3 }: { flags: Flag[]; max?: number }) {
@@ -25,6 +30,8 @@ export function FlagBadges({ flags, max = 3 }: { flags: Flag[]; max?: number }) 
 export const FLAG_LABEL: Record<string, string> = {
   NO_SELL_PRICE: 'нет цены продажи',
   NO_FX_RATE: 'нет курса',
+  STALE_FX_RATE: 'курс устарел',
+  INCOMPLETE_COSTS: 'расходы неполные',
   NEGATIVE_MARGIN: 'убыточно',
   LOW_MARGIN: 'низкая маржа',
   NO_MARKET_DATA: 'нет рыночных данных',

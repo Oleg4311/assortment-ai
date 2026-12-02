@@ -44,7 +44,13 @@ export function AiPage() {
         <p className="text-sm text-muted">LLM интерпретирует уже рассчитанные факты: преимущества, риски, слабые места данных и следующие шаги</p>
       </div>
 
-      {!s.configured && (
+      {s.demo && (
+        <Notice tone="warn">
+          <span data-testid="ai-demo-note">{s.message} Запуск анализа отключён; откройте «История анализа», чтобы увидеть сохранённый демонстрационный пример.</span>
+        </Notice>
+      )}
+
+      {!s.configured && !s.demo && (
         <Card className="border-warn/40">
           <div className="space-y-2 p-4 text-sm" data-testid="ai-not-configured">
             <div className="flex items-center gap-2">
@@ -91,7 +97,7 @@ export function AiPage() {
               <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
               Повторить запрос, даже если данные не менялись (платный вызов)
             </label>
-            <Button variant="primary" className="w-full" disabled={selected.length === 0 || !s.configured} loading={analyze.isPending} onClick={start}>
+            <Button variant="primary" className="w-full" disabled={selected.length === 0 || !s.configured || s.demo} loading={analyze.isPending} onClick={start}>
               <Bot className="size-4" /> Проанализировать ({selected.length})
             </Button>
             <p className="text-xs text-muted">Одинаковые входные данные повторно в LLM не отправляются: показывается сохранённый результат. Лимит: {s.rateLimitPerMinute} запросов в минуту.</p>
