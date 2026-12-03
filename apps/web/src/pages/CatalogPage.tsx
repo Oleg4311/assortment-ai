@@ -8,6 +8,7 @@ import { Badge, Button, Card, DemoBadge, EmptyState, ErrorState, Input, Select, 
 import { CATEGORY_LABEL, money, rub } from '../lib/format';
 import { useProducts } from '../lib/queries';
 import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
+import { STATIC_DEMO } from '../lib/api';
 import { PRODUCT_TEMPLATE } from '../lib/templates';
 import type { Flag } from '../lib/types';
 
@@ -88,11 +89,13 @@ export function CatalogPage() {
           <p className="text-sm text-muted">Товары, закупочные цены и рассчитанная экономика единицы</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="/api/products/export.csv" download>
-            <Button variant="secondary" type="button">
-              <Download className="size-4" /> Экспорт CSV
-            </Button>
-          </a>
+          {!STATIC_DEMO && (
+            <a href="/api/products/export.csv" download>
+              <Button variant="secondary" type="button">
+                <Download className="size-4" /> Экспорт CSV
+              </Button>
+            </a>
+          )}
           <Button onClick={() => setShowImport(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
             <Upload className="size-4" /> Импорт CSV
           </Button>

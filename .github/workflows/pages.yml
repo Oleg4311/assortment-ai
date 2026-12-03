@@ -1,0 +1,58 @@
+name: Static demo (GitHub Pages)
+
+# Публикует статическую демонстрацию: снимок деморежима без сервера (только чтение).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:static-demo -w apps/web
+      # прямые ссылки на внутренние страницы SPA: Pages отдаёт 404.html
+      - run: cp apps/web/dist-static/index.html apps/web/dist-static/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist-static
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: E2E по опубликованному адресу
+        run: |
+          for i in $(seq 1 30); do curl -sf "$STATIC_URL" >/dev/null && break; sleep 10; done
+          npx playwright test --config playwright.static.config.ts -g "статическая демонстрация"
+        working-directory: e2e
+        env:
+          STATIC_URL: https://oleg4311.github.io/assortment-ai/

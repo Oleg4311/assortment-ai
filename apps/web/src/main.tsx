@@ -24,7 +24,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
         <AuthProvider fallback={<Spinner />} loginView={(s, done) => <LoginPage state={s} onDone={done} />}>
         <Routes>
           <Route element={<Layout />}>

@@ -1,13 +1,9 @@
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-    message: string,
-    public readonly details?: unknown,
-  ) {
-    super(message);
-  }
-}
+import { ApiError } from './api-error';
+
+export { ApiError };
+
+/** true — сборка статической демонстрации (GitHub Pages): сервера нет, ответы берутся из снимка */
+export const STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === '1';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -38,6 +34,10 @@ async function parse<T>(res: Response): Promise<T> {
 
 export async function api<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<T> {
   const method = init?.method ?? 'GET';
+  if (STATIC_DEMO) {
+    const { staticApi } = await import('../static-demo/adapter');
+    return (await staticApi(path, method)) as T;
+  }
   const headers: Record<string, string> = {};
   if (init?.body !== undefined) headers['content-type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['x-csrf-token'] = csrfToken;

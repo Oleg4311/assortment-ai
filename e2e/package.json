@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
-    "screenshots": "playwright test --config playwright.screens.config.ts"
+    "screenshots": "playwright test --config playwright.screens.config.ts",
+    "test:static": "playwright test --config playwright.static.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -1,6 +1,7 @@
 import { BarChart3, Bot, GitCompare, History, LayoutDashboard, Menu, Moon, Package, Globe, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { STATIC_DEMO } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Badge, cx } from './ui';
 
@@ -98,6 +99,15 @@ export function Layout() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1400px] px-4 py-5 lg:px-6">
+          {STATIC_DEMO && (
+            <p className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn" data-testid="static-banner">
+              Статическая демонстрация: сервера нет, показан снимок демонстрационного режима (вымышленные товары, курсы ЦБ РФ на дату снимка). Изменения и платный AI отключены. Исходный код и полная версия — на{' '}
+              <a className="font-medium underline" href="https://github.com/Oleg4311/assortment-ai">
+                GitHub
+              </a>
+              .
+            </p>
+          )}
           <Outlet />
         </main>
       </div>
