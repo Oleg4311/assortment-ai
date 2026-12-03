@@ -6,6 +6,8 @@ COPY apps/web/package.json apps/web/
 COPY e2e/package.json e2e/
 RUN npm ci --workspace=apps/web --include-workspace-root
 COPY apps/web apps/web
+# статическая демонстрация использует те же формулы, что и сервер
+COPY apps/api/src/finance/finance.ts apps/api/src/finance/finance.ts
 RUN npm run build -w apps/web
 
 FROM nginx:1.27-alpine
