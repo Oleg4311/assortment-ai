@@ -36,6 +36,22 @@ const check = async (title, fn) => {
   console.log(`ok ${String(step).padStart(2)}  ${title}  (${Date.now() - started} мс)`);
 };
 
+/** После перезапуска nginx начинает слушать не мгновенно, а старые keep-alive соединения рвутся: ждём живой ответ через весь стек */
+async function waitReady(base) {
+  let last = '';
+  for (let i = 0; i < 90; i++) {
+    try {
+      const res = await fetch(`${base}/api/health`);
+      if (res.ok) return;
+      last = `HTTP ${res.status}`;
+    } catch (e) {
+      last = e instanceof Error ? e.message : String(e);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`сервис ${base} не ответил: ${last}`);
+}
+
 class Client {
   constructor(base) {
     this.base = base;
@@ -187,6 +203,7 @@ async function main() {
   await check('перезапуск контейнеров: данные и сессия сохраняются', async () => {
     compose('restart', 'db', 'api', 'web');
     compose('up', '-d', '--wait', '--wait-timeout', '300');
+    await waitReady(BASE);
     const res = await owner.req('GET', `/api/products/${productId}`);
     assert.equal(res.status, 200, res.text);
     assert.equal(res.json.sku, 'SMOKE-1');
@@ -195,6 +212,8 @@ async function main() {
   await check('пересоздание контейнеров (down без -v → up): том PostgreSQL сохраняет данные и историю', async () => {
     compose('down');
     compose('up', '-d', '--wait', '--wait-timeout', '300');
+    await waitReady(BASE);
+    await waitReady(DEMO);
     const res = await owner.req('GET', '/api/products');
     assert.equal(res.status, 200, res.text);
     assert.equal(res.json.total, 2);
