@@ -131,7 +131,7 @@ async function main() {
   await check('CSRF через nginx: без токена — 403, с чужим Origin — 403', async () => {
     const noToken = new Client(BASE);
     noToken.cookie = owner.cookie;
-    assert.equal((await noToken.req('POST', '/api/market/fx/manual', { body: {} })).status, 403);
+    assert.equal((await noToken.req('PUT', '/api/market/fx/manual', { body: {} })).status, 403);
     const evil = await owner.req('PUT', '/api/market/fx/manual', { body: { currency: 'USD', rate: '80' }, headers: { origin: 'https://evil.example' } });
     assert.equal(evil.status, 403);
   });

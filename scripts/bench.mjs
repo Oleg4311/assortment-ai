@@ -44,9 +44,9 @@ async function startApi() {
   const child = spawn(process.execPath, ['dist/main.js'], {
     cwd: apiDir,
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PASSWORD: PASSWORD, GENERAL_RATE_LIMIT_PER_MIN: '1000000', CORS_ORIGIN: `http://127.0.0.1:${PORT}` },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'inherit'],
   });
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 240; i++) {
     try {
       if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) return child;
     } catch { /* ждём */ }
