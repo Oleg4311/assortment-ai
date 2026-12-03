@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 export async function createTestApp(env: Record<string, string> = {}): Promise<INestApplication> {
   // Файлы тестов выполняются в одном процессе: сбрасываем конфигурацию, чтобы окружение не «протекало» между наборами
   for (const key of Object.keys(process.env)) {
-    if (/^(APP_MODE|ADMIN_|SESSION_|LOGIN_|COOKIE_|OPENAI_|AI_|CBR_|TRUST_PROXY|CSV_|AUTO_SEED)/.test(key)) delete process.env[key];
+    if (/^(APP_MODE|ADMIN_|SESSION_|LOGIN_|COOKIE_|OPENAI_|AI_|CBR_|TRUST_PROXY|STATIC_|CSV_|AUTO_SEED)/.test(key)) delete process.env[key];
   }
   process.env.GENERAL_RATE_LIMIT_PER_MIN = '100000';
   process.env.ADMIN_PASSWORD = TEST_PASSWORD;
