@@ -169,6 +169,25 @@ describe('Каталог товаров (API)', () => {
       expect((await api().get('/api/products?q=Новое').expect(200)).body.total).toBe(1);
     });
 
+    it('повторный импорт идемпотентен: без изменений — ничего не пишется, изменённая строка — обновляется', async () => {
+      const file = ['sku,name,category,brand,model,purchase_price,currency', 'I-1,Один,PARTS,B,M,10,RUB', 'I-2,Два,PARTS,B,M,20,RUB'].join('\n');
+      const first = (await api().post('/api/products/import').attach('file', Buffer.from(file), 'p.csv').expect(200)).body;
+      expect(first).toMatchObject({ created: 2, updated: 0, unchanged: 0 });
+      const second = (await api().post('/api/products/import').attach('file', Buffer.from(file), 'p.csv').expect(200)).body;
+      expect(second).toMatchObject({ created: 0, updated: 0, unchanged: 2 });
+      const changed = file.replace('I-2,Два,PARTS,B,M,20', 'I-2,Два,PARTS,B,M,25');
+      expect((await api().post('/api/products/import').attach('file', Buffer.from(changed), 'p.csv').expect(200)).body).toMatchObject({ created: 0, updated: 1, unchanged: 1 });
+      expect((await api().get('/api/products').expect(200)).body.total).toBe(2);
+    });
+
+    it('дубликат SKU внутри файла и значения вне схемы попадают в отчёт, а валидные строки сохраняются атомарно', async () => {
+      const file = ['sku,name,category,brand,model,purchase_price,currency', 'A-1,Один,PARTS,B,M,10,RUB', 'A-1,Дубль,PARTS,B,M,11,RUB', 'bad sku,Имя,PARTS,B,M,12,RUB', 'A-2,Два,PARTS,B,M,13,RUB'].join('\n');
+      const res = (await api().post('/api/products/import').attach('file', Buffer.from(file), 'p.csv').expect(200)).body;
+      expect(res).toMatchObject({ created: 2 });
+      expect(res.errors.map((e: { row: number }) => e.row).sort()).toEqual([3, 4]);
+      expect((await api().get('/api/products').expect(200)).body.total).toBe(2);
+    });
+
     it('экспорт CSV не содержит исполняемых формул', async () => {
       await api().post('/api/products/import').attach('file', Buffer.from(csv), 'p.csv').expect(200);
       const res = await api().get('/api/products/export.csv').expect(200);

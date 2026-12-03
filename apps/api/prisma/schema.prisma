@@ -20,6 +20,14 @@ enum ObservationKind {
   COMPETITOR_PRICE
 }
 
+/// Происхождение наблюдения цены: введено вручную, из прайс-листа, получено автоматически провайдером, демо
+enum ObservationOrigin {
+  MANUAL
+  PRICE_LIST
+  AUTO
+  DEMO
+}
+
 enum AnalysisStatus {
   SUCCESS
   FAILED
@@ -103,12 +111,15 @@ model MarketObservation {
   rawValue    String
   /// Дата получения данных из источника
   observedAt  DateTime        @db.Date
+  /// Отметка ПОЛЬЗОВАТЕЛЯ «проверил по ссылке». Это не независимая автоматическая проверка.
   verified    Boolean         @default(false)
+  origin      ObservationOrigin @default(MANUAL)
   note        String?
   isDemo      Boolean         @default(false)
   createdAt   DateTime        @default(now())
 
   @@index([productId, kind, observedAt])
+  @@unique([productId, kind, sourceName, sourceUrl, observedAt, currency, price], map: "MarketObservation_dedupe_key")
 }
 
 model AnalysisRun {

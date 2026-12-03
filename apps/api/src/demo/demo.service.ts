@@ -84,6 +84,7 @@ export class DemoService {
             rawValue: `${price} ₽ (демо)`,
             observedAt: dayOffset(daysAgo),
             verified: true,
+            origin: 'DEMO',
             isDemo: true,
             note: 'Демонстрационная запись, не реальная цена',
           },

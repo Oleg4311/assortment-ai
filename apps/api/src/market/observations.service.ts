@@ -1,6 +1,8 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import Decimal from 'decimal.js';
 import { MarketObservation, ObservationKind, Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { EARLIEST_DATE, isRealIsoDate } from '../common/dates';
 import { CsvParseError, neutralizeFormula, normalizeDecimal, parseCsv } from '../common/csv';
 import { AppError, badRequest, notFound } from '../common/errors';
 import { CURRENCIES, decimalInput, parseWith } from '../common/zod';
@@ -20,7 +22,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Формат даты: ГГГГ-ММ-ДД')
-  .refine((v) => !Number.isNaN(Date.parse(v)), 'Некорректная дата')
+  .refine(isRealIsoDate, 'Такой даты нет в календаре')
+  .refine((v) => v >= EARLIEST_DATE, `Дата не раньше ${EARLIEST_DATE}`)
   .refine((v) => v <= today(), 'Дата получения не может быть в будущем');
 
 export const observationSchema = z.object({
@@ -54,7 +57,7 @@ export function toLike(o: MarketObservation): ObservationLike {
 }
 
 export function serializeObservation(o: MarketObservation) {
-  return { ...toLike(o), rawValue: o.rawValue, note: o.note, createdAt: o.createdAt.toISOString() };
+  return { ...toLike(o), origin: o.origin, rawValue: o.rawValue, note: o.note, createdAt: o.createdAt.toISOString() };
 }
 
 export interface PriceListRowReport {
@@ -96,6 +99,7 @@ export class ObservationsService {
         observedAt: new Date(`${data.observedAt}T00:00:00.000Z`),
         verified: data.verified,
         note: data.note ? neutralizeFormula(data.note).value : null,
+        origin: 'MANUAL',
       },
     });
     return serializeObservation(row);
@@ -193,9 +197,8 @@ export class ObservationsService {
       const url = (r.source_url ?? '').trim();
       if (!/^https?:\/\/\S+$/i.test(url)) return void errors.push({ row, sku, message: 'source_url должен быть http(s)-ссылкой' });
       const date = (r.observed_at ?? '').trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
-        return void errors.push({ row, sku, message: 'observed_at: формат ГГГГ-ММ-ДД' });
-      }
+      if (!isRealIsoDate(date)) return void errors.push({ row, sku, message: 'observed_at: нужна настоящая дата в формате ГГГГ-ММ-ДД' });
+      if (date < EARLIEST_DATE) return void errors.push({ row, sku, message: `observed_at раньше ${EARLIEST_DATE}` });
       if (date > today()) return void errors.push({ row, sku, message: 'observed_at в будущем' });
       const supplier = (r.supplier ?? '').trim();
       const label = supplier ? neutralizeFormula(supplier).value : sourceLabel;
@@ -209,19 +212,41 @@ export class ObservationsService {
         currency,
         rawValue: neutralizeFormula(`${r.price} ${r.currency}`.trim()).value,
         observedAt: new Date(`${date}T00:00:00.000Z`),
-        verified: true,
+        verified: false, // прайс-лист — документ поставщика, а не проверка человеком
+        origin: 'PRICE_LIST',
         note: note ? neutralizeFormula(note).value : null,
       });
     });
 
-    if (!dryRun && toCreate.length > 0) {
-      await this.prisma.marketObservation.createMany({ data: toCreate });
+    // защита от дубликатов: внутри файла и относительно уже сохранённых наблюдений (повторная загрузка того же файла безопасна)
+    const key = (o: Prisma.MarketObservationCreateManyInput) =>
+      [o.productId, o.sourceName, o.sourceUrl, (o.observedAt as Date).toISOString().slice(0, 10), o.currency, new Decimal(o.price as string).toFixed(4)].join('|');
+    const existing = await this.prisma.marketObservation.findMany({
+      where: { productId: { in: [...new Set(toCreate.map((o) => o.productId))] }, kind: 'SUPPLIER_PRICE' },
+      select: { productId: true, sourceName: true, sourceUrl: true, observedAt: true, currency: true, price: true },
+    });
+    const seen = new Set(existing.map((o) => key({ ...o, price: o.price.toString() } as Prisma.MarketObservationCreateManyInput)));
+    const fresh: Prisma.MarketObservationCreateManyInput[] = [];
+    let duplicates = 0;
+    for (const o of toCreate) {
+      const k = key(o);
+      if (seen.has(k)) duplicates += 1;
+      else {
+        seen.add(k);
+        fresh.push(o);
+      }
+    }
+    if (duplicates) warnings.push({ row: 0, message: `Пропущено дубликатов (уже загружено ранее или повтор в файле): ${duplicates}` });
+    if (!dryRun && fresh.length > 0) {
+      // всё или ничего: частично загруженный прайс-лист не сохраняется
+      await this.prisma.$transaction([this.prisma.marketObservation.createMany({ data: fresh, skipDuplicates: true })]);
     }
     return {
       dryRun,
       totalRows: parsed.rows.length,
-      accepted: toCreate.length,
-      imported: dryRun ? 0 : toCreate.length,
+      accepted: fresh.length,
+      duplicates,
+      imported: dryRun ? 0 : fresh.length,
       errors,
       warnings,
     };
