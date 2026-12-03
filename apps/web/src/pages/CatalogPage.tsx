@@ -7,6 +7,8 @@ import { FlagBadges, MarginBadge, ProductLink } from '../components/shared';
 import { Badge, Button, Card, DemoBadge, EmptyState, ErrorState, Input, Select, Spinner, cx } from '../components/ui';
 import { CATEGORY_LABEL, money, rub } from '../lib/format';
 import { useProducts } from '../lib/queries';
+import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
+import { STATIC_DEMO } from '../lib/api';
 import { PRODUCT_TEMPLATE } from '../lib/templates';
 import type { Flag } from '../lib/types';
 
@@ -20,8 +22,9 @@ const SORTABLE: Array<{ key: string; label: string; align?: 'right' }> = [
   { key: 'marginPct', label: 'Маржинальность', align: 'right' },
 ];
 
-function flagsOf(e: { missing: string[]; marginPct: string | null }): Flag[] {
+function flagsOf(e: { missing: string[]; marginPct: string | null; approximate: boolean }): Flag[] {
   const out: Flag[] = [];
+  if (e.approximate) out.push({ code: 'INCOMPLETE_COSTS', severity: 'warning', message: 'Расходы известны не полностью — расчёт приблизительный' });
   if (e.missing.includes('sellPrice')) out.push({ code: 'NO_SELL_PRICE', severity: 'warning', message: 'Нет цены продажи' });
   if (e.missing.includes('fxRate')) out.push({ code: 'NO_FX_RATE', severity: 'warning', message: 'Нет курса валюты' });
   if (e.marginPct !== null && Number(e.marginPct) < 0) out.push({ code: 'NEGATIVE_MARGIN', severity: 'critical', message: 'Отрицательная маржа' });
@@ -32,6 +35,7 @@ function flagsOf(e: { missing: string[]; marginPct: string | null }): Flag[] {
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const readOnly = useReadOnly();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [selected, setSelected] = useState<number[]>([]);
   const [showForm, setShowForm] = useState(false);
@@ -85,15 +89,17 @@ export function CatalogPage() {
           <p className="text-sm text-muted">Товары, закупочные цены и рассчитанная экономика единицы</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="/api/products/export.csv" download>
-            <Button variant="secondary" type="button">
-              <Download className="size-4" /> Экспорт CSV
-            </Button>
-          </a>
-          <Button onClick={() => setShowImport(true)}>
+          {!STATIC_DEMO && (
+            <a href="/api/products/export.csv" download>
+              <Button variant="secondary" type="button">
+                <Download className="size-4" /> Экспорт CSV
+              </Button>
+            </a>
+          )}
+          <Button onClick={() => setShowImport(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
             <Upload className="size-4" /> Импорт CSV
           </Button>
-          <Button variant="primary" onClick={() => setShowForm(true)}>
+          <Button variant="primary" onClick={() => setShowForm(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
             <Plus className="size-4" /> Добавить товар
           </Button>
         </div>
@@ -202,7 +208,7 @@ export function CatalogPage() {
                     <td className="num px-3 py-2 text-right">{rub(p.sellPrice)}</td>
                     <td className="num px-3 py-2 text-right">{rub(p.economics.contributionPerUnit)}</td>
                     <td className="px-3 py-2 text-right">
-                      <MarginBadge value={p.economics.marginPct} />
+                      <MarginBadge value={p.economics.marginPct} approximate={p.economics.approximate} />
                     </td>
                     <td className="px-3 py-2">
                       <FlagBadges flags={flagsOf(p.economics)} />

@@ -2,6 +2,7 @@ import { Controller, Get, HttpStatus } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppError } from './common/errors';
+import { Public } from './auth/public.decorator';
 import { PrismaService } from './prisma/prisma.service';
 
 @ApiTags('health')
@@ -10,6 +11,7 @@ import { PrismaService } from './prisma/prisma.service';
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Public()
   @Get()
   async health() {
     try {

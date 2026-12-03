@@ -1,5 +1,4 @@
-import request from 'supertest';
-import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct } from './helpers';
+import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct, authedApi } from './helpers';
 
 describe('Суточный лимит обращений к модели', () => {
   it('после лимита новые запросы получают 429 AI_BUDGET_EXCEEDED, кэш по-прежнему работает', async () => {
@@ -8,7 +7,7 @@ describe('Суточный лимит обращений к модели', () =>
     const app = await createTestApp({ OPENAI_API_KEY: 'k', OPENAI_BASE_URL: fake.url, AI_DAILY_RUN_LIMIT: '2', AI_RATE_LIMIT_PER_MIN: '1000' });
     try {
       await resetDb(app);
-      const api = () => request(app.getHttpServer());
+      const api = await authedApi(app);
       const ids: number[] = [];
       for (const sku of ['B-1', 'B-2', 'B-3']) ids.push((await api().post('/api/products').send(validProduct({ sku })).expect(201)).body.id);
       await api().post('/api/ai/analyze').send({ productIds: [ids[0]] }).expect(200);

@@ -1,13 +1,13 @@
 import { INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { createTestApp, resetDb, validProduct } from './helpers';
+import { createTestApp, resetDb, validProduct, authedApi, type ApiClient } from './helpers';
 
 describe('Устойчивость к граничным и вредоносным входным данным', () => {
   let app: INestApplication;
-  const api = () => request(app.getHttpServer());
+  let api: () => ApiClient;
 
   beforeAll(async () => {
     app = await createTestApp();
+    api = await authedApi(app);
   });
   afterAll(async () => app.close());
   beforeEach(async () => resetDb(app));

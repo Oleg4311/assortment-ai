@@ -1,13 +1,13 @@
 import { INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { createTestApp, resetDb, validProduct } from './helpers';
+import { createTestApp, resetDb, validProduct, authedApi, type ApiClient } from './helpers';
 
 describe('Каталог товаров (API)', () => {
   let app: INestApplication;
-  const api = () => request(app.getHttpServer());
+  let api: () => ApiClient;
 
   beforeAll(async () => {
     app = await createTestApp();
+    api = await authedApi(app);
   });
   afterAll(async () => app.close());
   beforeEach(async () => {
@@ -34,6 +34,25 @@ describe('Каталог товаров (API)', () => {
     const res = await api().get(`/api/products/${body.id}`).expect(200);
     expect(res.body.economics.missing).toContain('fxRate');
     expect(res.body.economics.marginPct).toBeNull();
+  });
+
+  it('пропущенные статьи расходов — «неизвестно», а не ноль; явный 0 — известный ноль', async () => {
+    const body = { sku: 'U-1', name: 'n', category: 'PARTS', brand: 'b', model: 'm', purchasePrice: '100', currency: 'RUB', sellPrice: '300' };
+    const a = (await api().post('/api/products').send(body).expect(201)).body;
+    const ea = (await api().get(`/api/products/${a.id}`).expect(200)).body;
+    expect(a.logisticsCost).toBeNull();
+    expect(ea.economics).toMatchObject({ approximate: true, logistics: null });
+    expect(ea.economics.unknownCosts).toHaveLength(6);
+    const b = (await api().post('/api/products').send({ ...body, sku: 'U-2', logisticsCost: '0', dutyPct: '0', commissionPct: '0', adCost: '0', taxPct: '0', otherCost: '0' }).expect(201)).body;
+    const eb = (await api().get(`/api/products/${b.id}`).expect(200)).body;
+    expect(eb.economics).toMatchObject({ approximate: false, logistics: '0.00', unknownCosts: [] });
+    // CSV: пустая ячейка = неизвестно, «0» = известный ноль
+    const csv = ['sku,name,category,brand,model,purchase_price,sell_price,currency,logistics', 'U-3,n,PARTS,b,m,10,50,RUB,', 'U-4,n,PARTS,b,m,10,50,RUB,0', ''].join('\n');
+    const dry = (await api().post('/api/products/import').attach('file', Buffer.from(csv), 'p.csv').expect(200)).body;
+    expect(dry.warnings.some((w: { message: string }) => /не приравниваются к нулю/.test(w.message))).toBe(true);
+    const list = (await api().get('/api/products?q=U-3').expect(200)).body.items[0];
+    expect(list.logisticsCost).toBeNull();
+    expect((await api().get('/api/products?q=U-4').expect(200)).body.items[0].logisticsCost).toBe('0');
   });
 
   it('валидирует входные данные: 400 со списком полей', async () => {
@@ -148,6 +167,25 @@ describe('Каталог товаров (API)', () => {
       const again = await api().post('/api/products/import').attach('file', Buffer.from('sku,name,category,brand,model,purchase_price\nC-1,Новое имя,FILAMENT,Acme,PLA1,7\n'), 'p.csv').expect(200);
       expect(again.body).toMatchObject({ created: 0, updated: 1 });
       expect((await api().get('/api/products?q=Новое').expect(200)).body.total).toBe(1);
+    });
+
+    it('повторный импорт идемпотентен: без изменений — ничего не пишется, изменённая строка — обновляется', async () => {
+      const file = ['sku,name,category,brand,model,purchase_price,currency', 'I-1,Один,PARTS,B,M,10,RUB', 'I-2,Два,PARTS,B,M,20,RUB'].join('\n');
+      const first = (await api().post('/api/products/import').attach('file', Buffer.from(file), 'p.csv').expect(200)).body;
+      expect(first).toMatchObject({ created: 2, updated: 0, unchanged: 0 });
+      const second = (await api().post('/api/products/import').attach('file', Buffer.from(file), 'p.csv').expect(200)).body;
+      expect(second).toMatchObject({ created: 0, updated: 0, unchanged: 2 });
+      const changed = file.replace('I-2,Два,PARTS,B,M,20', 'I-2,Два,PARTS,B,M,25');
+      expect((await api().post('/api/products/import').attach('file', Buffer.from(changed), 'p.csv').expect(200)).body).toMatchObject({ created: 0, updated: 1, unchanged: 1 });
+      expect((await api().get('/api/products').expect(200)).body.total).toBe(2);
+    });
+
+    it('дубликат SKU внутри файла и значения вне схемы попадают в отчёт, а валидные строки сохраняются атомарно', async () => {
+      const file = ['sku,name,category,brand,model,purchase_price,currency', 'A-1,Один,PARTS,B,M,10,RUB', 'A-1,Дубль,PARTS,B,M,11,RUB', 'bad sku,Имя,PARTS,B,M,12,RUB', 'A-2,Два,PARTS,B,M,13,RUB'].join('\n');
+      const res = (await api().post('/api/products/import').attach('file', Buffer.from(file), 'p.csv').expect(200)).body;
+      expect(res).toMatchObject({ created: 2 });
+      expect(res.errors.map((e: { row: number }) => e.row).sort()).toEqual([3, 4]);
+      expect((await api().get('/api/products').expect(200)).body.total).toBe(2);
     });
 
     it('экспорт CSV не содержит исполняемых формул', async () => {

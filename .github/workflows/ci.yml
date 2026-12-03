@@ -86,6 +86,10 @@ jobs:
         working-directory: e2e
       - run: npx playwright test
         working-directory: e2e
+      - name: Статическая демонстрация (GitHub Pages) — сборка и E2E
+        run: |
+          npm run build:static-demo -w apps/web
+          cd e2e && npx playwright test --config playwright.static.config.ts
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -96,9 +100,31 @@ jobs:
           retention-days: 7
 
   docker:
-    name: Docker — сборка образов
+    name: Docker — smoke-тест настоящих контейнеров
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: docker compose config -q
-      - run: docker compose build
+      - name: docker compose up + сценарии через nginx + перезапуски
+        run: node scripts/docker-smoke.mjs
+        env:
+          SMOKE_CLEANUP: "1"
+      - name: Однопроцессный образ для PaaS (Dockerfile.fullstack) — сборка и запуск в деморежиме
+        run: |
+          set -e
+          docker network create fs
+          docker run -d --name fsdb --network fs -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=app postgres:16-alpine
+          docker build -f Dockerfile.fullstack -t assortment-fullstack .
+          for i in $(seq 1 30); do docker exec fsdb pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
+          docker run -d --name fsapp --network fs -p 8099:3000 -e DATABASE_URL=postgresql://postgres:pw@fsdb:5432/app -e APP_MODE=demo -e AUTO_SEED_DEMO=true assortment-fullstack
+          for i in $(seq 1 60); do curl -sf http://localhost:8099/api/health && break; sleep 2; done
+          curl -sf http://localhost:8099/api/auth/me | grep '"mode":"demo"'
+          curl -sf http://localhost:8099/catalog | grep 'id="root"'
+          curl -sfI http://localhost:8099/ | grep -i "content-security-policy: default-src 'self'"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8099/api/demo/load)" = 403
+      - if: failure()
+        run: docker logs fsapp || true

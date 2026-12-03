@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
+import { isRealIsoDate } from '../common/dates';
 import { AppError } from '../common/errors';
 import { CURRENCIES, decimalInput, parseWith } from '../common/zod';
 import { ENV, type Env } from '../config/env';
@@ -124,6 +125,9 @@ export class FxService {
   async setManual(body: unknown): Promise<FxInfo> {
     const data = parseWith(manualFxSchema, body);
     const date = data.rateDate ?? new Date().toISOString().slice(0, 10);
+    if (!isRealIsoDate(date)) {
+      throw new AppError(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Такой даты нет в календаре');
+    }
     if (date > new Date().toISOString().slice(0, 10)) {
       throw new AppError(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Дата курса не может быть в будущем');
     }

@@ -41,4 +41,4 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, '127.0.0.1', () => console.log(`fake-openai on ${port}`));
+server.listen(port, process.env.FAKE_OPENAI_HOST ?? '127.0.0.1', () => console.log(`fake-openai on ${port}`));

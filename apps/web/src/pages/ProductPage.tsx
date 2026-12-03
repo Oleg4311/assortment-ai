@@ -17,8 +17,20 @@ import {
   useSaveObservation,
   useScenario,
 } from '../lib/queries';
+import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
 import { safeHref } from '../lib/safe-url';
 import type { Observation, ProductDetail } from '../lib/types';
+
+const ORIGIN_LABEL = { MANUAL: 'ручной ввод', PRICE_LIST: 'прайс-лист', AUTO: 'автоматически', DEMO: 'демо' } as const;
+
+const COST_LABEL: Record<string, string> = {
+  logisticsCost: 'логистика',
+  dutyPct: 'пошлина',
+  commissionPct: 'комиссия',
+  adCost: 'реклама',
+  taxPct: 'налог',
+  otherCost: 'прочие расходы',
+};
 
 const tooltipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--fg)' };
 
@@ -29,6 +41,7 @@ export function ProductPage() {
   const market = useMarket(id);
   const del = useDeleteProduct();
   const [edit, setEdit] = useState(false);
+  const readOnly = useReadOnly();
 
   if (!Number.isInteger(id)) return <ErrorState error={new Error('Некорректный идентификатор товара')} />;
   if (isLoading) return <Spinner />;
@@ -56,11 +69,13 @@ export function ProductPage() {
             <Button onClick={() => navigate(`/ai?ids=${p.id}`)}>
               <Bot className="size-4" /> AI-анализ
             </Button>
-            <Button onClick={() => setEdit(true)}>
+            <Button onClick={() => setEdit(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
               <Pencil className="size-4" /> Редактировать
             </Button>
             <Button
               variant="danger"
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
               loading={del.isPending}
               onClick={() => {
                 if (confirm(`Удалить товар «${p.name}»? Рыночные наблюдения тоже будут удалены.`)) del.mutate(p.id, { onSuccess: () => navigate('/catalog') });
@@ -85,10 +100,17 @@ export function ProductPage() {
         <Stat label="Закупка" value={money(p.purchasePrice, p.currency)} hint={e.purchaseCostRub ? `${rub(e.purchaseCostRub)} по курсу` : 'курс неизвестен'} />
         <Stat label="Себестоимость поступления" value={rub(e.landedCost)} hint="закупка + пошлина + логистика" tone={e.landedCost ? undefined : 'muted'} />
         <Stat label="Цена продажи" value={rub(e.sellPrice)} tone={e.sellPrice ? undefined : 'muted'} />
-        <Stat label="Марж. доход / ед." value={rub(e.contributionPerUnit)} tone={e.contributionPerUnit === null ? 'muted' : Number(e.contributionPerUnit) < 0 ? 'bad' : 'good'} hint="не чистая прибыль" />
-        <Stat label="Маржинальность" value={pct(e.marginPct)} tone={marginTone(e.marginPct)} />
+        <Stat label={e.approximate ? 'Марж. доход / ед. (≤)' : 'Марж. доход / ед.'} value={`${e.approximate && e.contributionPerUnit ? '≤ ' : ''}${rub(e.contributionPerUnit)}`} tone={e.contributionPerUnit === null ? 'muted' : Number(e.contributionPerUnit) < 0 ? 'bad' : 'good'} hint={e.approximate ? 'оценка сверху: часть расходов неизвестна' : 'не чистая прибыль'} />
+        <Stat label="Маржинальность" value={`${e.approximate && e.marginPct ? '≤ ' : ''}${pct(e.marginPct)}`} tone={marginTone(e.marginPct)} />
         <Stat label="Цена безубыточности" value={rub(e.breakEvenPrice)} hint="маржинальный доход = 0" tone={e.breakEvenPrice ? undefined : 'muted'} />
       </div>
+      {e.approximate && (
+        <Notice tone="warn">
+          <span data-testid="approximate-note">
+            Расчёт приблизительный: неизвестны статьи расходов — {e.unknownCosts.map((c) => COST_LABEL[c] ?? c).join(', ')}. Они не приравниваются к нулю, но в сумме не учтены, поэтому маржинальный доход и маржинальность — оценка сверху, а цена безубыточности — оценка снизу. Заполните данные в карточке («Редактировать»).
+          </span>
+        </Notice>
+      )}
       {e.missing.length > 0 && (
         <Notice tone="warn">
           Не хватает данных для полного расчёта:{' '}
@@ -123,14 +145,14 @@ function CostStructure({ p }: { p: ProductDetail }) {
   const chart = rows.filter(([, v]) => v !== null && Number(v) > 0).map(([name, v]) => ({ name, value: Number(v) }));
   return (
     <Card>
-      <CardHeader title="Структура расходов на единицу" hint={p.fx ? `Курс ${p.fx.currency}: ${p.fx.rate} ₽ на ${date(p.fx.rateDate)} (${p.fx.source})` : undefined} />
+      <CardHeader title="Структура расходов на единицу" hint={p.fx ? `Курс ${p.fx.currency}: ${p.fx.rate} ₽ на ${date(p.fx.rateDate)} (${p.fx.source}); применён к закупке` : undefined} />
       <div className="p-4">
         <table className="w-full text-sm">
           <tbody>
             {rows.map(([name, v]) => (
               <tr key={name} className="border-b border-line last:border-0">
                 <td className="py-1.5 text-muted">{name}</td>
-                <td className="num py-1.5 text-right">{rub(v)}</td>
+                <td className="num py-1.5 text-right">{v === null && name !== 'Закупка (в рублях)' ? 'неизвестно (не 0)' : rub(v)}</td>
               </tr>
             ))}
             <tr className="font-semibold">
@@ -206,6 +228,7 @@ function ScenarioCard({ id }: { id: number }) {
             </tbody>
           </table>
         )}
+        {s?.approximate && <Notice tone="warn">Сценарий приблизительный: неизвестные статьи расходов не учтены.</Notice>}
         <p className="text-xs text-muted">Постоянные расходы компании не учтены; результат — маржинальный доход, а не чистая прибыль.</p>
       </div>
     </Card>
@@ -215,6 +238,7 @@ function ScenarioCard({ id }: { id: number }) {
 const SERIES_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 
 function MarketSection({ p }: { p: ProductDetail }) {
+  const readOnly = useReadOnly();
   const { data, isLoading, error, refetch } = useMarket(p.id);
   const del = useDeleteObservation(p.id);
   const [showForm, setShowForm] = useState(false);
@@ -235,9 +259,9 @@ function MarketSection({ p }: { p: ProductDetail }) {
     <Card>
       <CardHeader
         title="Рыночные данные"
-        hint="Только подтверждённые цены со ссылкой на источник и датой. Неизвестное остаётся неизвестным."
+        hint="Цены со ссылкой и датой. Отметка «проверено» — это ваша отметка, а не независимая проверка. Неизвестное остаётся неизвестным."
         action={
-          <Button onClick={() => setShowForm((s) => !s)} aria-expanded={showForm}>
+          <Button onClick={() => setShowForm((s) => !s)} aria-expanded={showForm} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
             {showForm ? 'Скрыть форму' : 'Добавить цену'}
           </Button>
         }
@@ -358,6 +382,7 @@ function MarketSection({ p }: { p: ProductDetail }) {
 
 
 function ObservationList({ productId, onDelete }: { productId: number; onDelete: (id: number) => void }) {
+  const readOnly = useReadOnly();
   const { data } = useQuery({ queryKey: ['observations', productId], queryFn: () => api<Observation[]>(`/products/${productId}/observations`) });
   if (!data?.length) return null;
   return (
@@ -371,7 +396,8 @@ function ObservationList({ productId, onDelete }: { productId: number; onDelete:
               <th className="px-3 py-1.5">Источник</th>
               <th className="px-3 py-1.5">Исходное значение</th>
               <th className="px-3 py-1.5">Дата</th>
-              <th className="px-3 py-1.5">Проверено</th>
+              <th className="px-3 py-1.5">Происхождение</th>
+              <th className="px-3 py-1.5">Отмечено вами как проверенное</th>
               <th />
             </tr>
           </thead>
@@ -388,9 +414,10 @@ function ObservationList({ productId, onDelete }: { productId: number; onDelete:
                   {o.rawValue} → {money(o.price, o.currency)}
                 </td>
                 <td className="px-3 py-1.5">{date(o.observedAt)}</td>
+                <td className="px-3 py-1.5">{ORIGIN_LABEL[o.origin]}</td>
                 <td className="px-3 py-1.5">{o.verified ? 'да' : 'нет'}</td>
                 <td className="px-3 py-1.5 text-right">
-                  <button className="text-bad hover:underline" onClick={() => confirm('Удалить наблюдение?') && onDelete(o.id)}>
+                  <button className="text-bad hover:underline disabled:opacity-40" disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined} onClick={() => confirm('Удалить наблюдение?') && onDelete(o.id)}>
                     удалить
                   </button>
                 </td>

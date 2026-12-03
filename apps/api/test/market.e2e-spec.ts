@@ -1,8 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import request from 'supertest';
-import { createTestApp, resetDb, validProduct } from './helpers';
+import { createTestApp, resetDb, validProduct, authedApi, type ApiClient } from './helpers';
 
 const CBR_XML = `<?xml version="1.0" encoding="windows-1251"?><ValCurs Date="02.12.2026" name="x">
 <Valute ID="1"><CharCode>USD</CharCode><Nominal>1</Nominal><Value>80,5000</Value></Valute>
@@ -38,11 +37,12 @@ afterAll(async () => {
 
 describe('Рыночные данные (API)', () => {
   let app: INestApplication;
-  const api = () => request(app.getHttpServer());
+  let api: () => ApiClient;
 
   beforeAll(async () => {
     const base = `http://127.0.0.1:${(cbrServer.address() as AddressInfo).port}`;
     app = await createTestApp({ CBR_URL: `${base}/primary`, CBR_FALLBACK_URL: `${base}/fallback` });
+    api = await authedApi(app);
   });
   afterAll(async () => app.close());
   beforeEach(async () => {
@@ -113,6 +113,14 @@ describe('Рыночные данные (API)', () => {
       expect(res.body).toMatchObject({ sourceUrl: 'https://shop.example/item/1', observedAt: '2026-10-01', currency: 'RUB', rawValue: '1 200 руб.', verified: true });
     });
 
+    it('происхождение ручного ввода сохраняется, дубликат наблюдения — 409', async () => {
+      const first = await api().post(`/api/products/${productId}/observations`).send(obs({ sourceName: 'Дубль', price: '777' })).expect(201);
+      expect(first.body).toMatchObject({ origin: 'MANUAL', verified: true });
+      const dup = await api().post(`/api/products/${productId}/observations`).send(obs({ sourceName: 'Дубль', price: '777' })).expect(409);
+      expect(dup.body.error.code).toBe('CONFLICT');
+      await api().post(`/api/products/${productId}/observations`).send(obs({ observedAt: '2026-02-30' })).expect(400);
+    });
+
     it('валидация: ссылка обязательна и только http(s), дата не в будущем, цена > 0', async () => {
       const post = (o: Record<string, unknown>) => api().post(`/api/products/${productId}/observations`).send(o);
       await post(obs({ sourceUrl: 'не ссылка' })).expect(400);
@@ -181,6 +189,27 @@ describe('Рыночные данные (API)', () => {
       const market = (await api().get(`/api/products/${id}/market`).expect(200)).body;
       expect(market.latestSupplierPrice).toMatchObject({ price: '100', currency: 'USD', observedAt: '2026-11-20' });
       expect(market.priceChanges[0]).toMatchObject({ kind: 'SUPPLIER_PRICE', from: { price: '95.5' }, to: { price: '100' } });
+    });
+
+    it('повторная загрузка того же прайс-листа не создаёт дубликатов; прайс-лист не помечается «проверенным»', async () => {
+      const one = ['sku,price,currency,source_url,observed_at,supplier', 'S-1,50,USD,https://supplier.example/p.pdf,2026-11-01,Поставщик 1'].join('\n');
+      const first = await api().post('/api/market/price-list').attach('file', Buffer.from(one), 'p.csv').expect(200);
+      expect(first.body).toMatchObject({ imported: 1, duplicates: 0 });
+      const again = await api().post('/api/market/price-list').attach('file', Buffer.from(one), 'p.csv').expect(200);
+      expect(again.body).toMatchObject({ imported: 0, duplicates: 1 });
+      const doubled = [one, 'S-1,50,USD,https://supplier.example/p.pdf,2026-11-01,Поставщик 1'].join('\n');
+      expect((await api().post('/api/market/price-list').attach('file', Buffer.from(doubled), 'p.csv').expect(200)).body.imported).toBe(0);
+      const id = (await api().get('/api/products?q=S-1').expect(200)).body.items[0].id;
+      const obs = (await api().get(`/api/products/${id}/observations`).expect(200)).body;
+      expect(obs).toHaveLength(1);
+      expect(obs[0]).toMatchObject({ origin: 'PRICE_LIST', verified: false });
+    });
+
+    it('несуществующие календарные даты отклоняются', async () => {
+      const bad = ['sku,price,currency,source_url,observed_at', 'S-1,5,USD,https://supplier.example/x,2026-02-31', 'S-1,5,USD,https://supplier.example/x,2026-13-01', 'S-1,5,USD,https://supplier.example/x,0026-01-01'].join('\n');
+      const res = await api().post('/api/market/price-list?dryRun=true').attach('file', Buffer.from(bad), 'p.csv').expect(200);
+      expect(res.body.errors).toHaveLength(3);
+      expect(res.body.accepted).toBe(0);
     });
 
     it('требует нужные колонки и файл', async () => {

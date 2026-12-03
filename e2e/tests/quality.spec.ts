@@ -1,13 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { API, expect, loginOwner, test } from '../fixtures';
 
-const API = 'http://127.0.0.1:3100/api';
 
-test.beforeAll(async ({ request }) => {
-  await request.delete(`${API}/demo`);
-  await request.post(`${API}/demo/load`);
-  await request.put(`${API}/market/fx/manual`, { data: { currency: 'USD', rate: '80' } });
-  await request.put(`${API}/market/fx/manual`, { data: { currency: 'CNY', rate: '11' } });
+test.beforeAll(async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL });
+  const api = await loginOwner(page);
+  await api.delete(`${API}/demo`);
+  await api.post(`${API}/demo/load`);
+  await api.put(`${API}/market/fx/manual`, { data: { currency: 'USD', rate: '80' } });
+  await api.put(`${API}/market/fx/manual`, { data: { currency: 'CNY', rate: '11' } });
+  await page.close();
 });
 
 async function setTheme(page: Page, dark: boolean) {
@@ -15,9 +18,9 @@ async function setTheme(page: Page, dark: boolean) {
 }
 
 for (const dark of [false, true]) {
-  test(`доступность (axe, WCAG A/AA), тема: ${dark ? 'тёмная' : 'светлая'}`, async ({ page, request }) => {
+  test(`доступность (axe, WCAG A/AA), тема: ${dark ? 'тёмная' : 'светлая'}`, async ({ page, api }) => {
     await setTheme(page, dark);
-    const list = await (await request.get(`${API}/products?pageSize=100&sort=sku&order=asc`)).json();
+    const list = await (await api.get(`${API}/products?pageSize=100&sort=sku&order=asc`)).json();
     const first = list.items[0].id;
     const ids = list.items.slice(0, 3).map((p: { id: number }) => p.id).join(',');
     const routes = ['/', '/catalog', `/products/${first}`, `/compare?ids=${ids}`, '/ai', '/history', '/market'];

@@ -4,6 +4,9 @@ const DB = process.env.E2E_DATABASE_URL ?? 'postgresql://assortment:assortment@1
 const API_PORT = 3100;
 const WEB_PORT = 4173;
 const FAKE_PORT = 4010;
+const DEMO_API_PORT = 3101;
+const DEMO_WEB_PORT = 4174;
+const DEMO_DB = process.env.E2E_DEMO_DATABASE_URL ?? DB.replace('schema=e2e', 'schema=e2e_demo');
 
 // Прокси окружения не должен перехватывать localhost
 process.env.NO_PROXY = '127.0.0.1,localhost';
@@ -11,7 +14,6 @@ process.env.no_proxy = '127.0.0.1,localhost';
 
 export default defineConfig({
   testDir: './tests',
-  globalSetup: './global-setup.ts',
   workers: 1, // общая БД
   fullyParallel: false,
   timeout: 45_000,
@@ -28,7 +30,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: 'node ../apps/api/dist/main.js',
+      command: 'node start-api.mjs',
       url: `http://127.0.0.1:${API_PORT}/api/health`,
       env: {
         PORT: String(API_PORT),
@@ -39,7 +41,26 @@ export default defineConfig({
         OPENAI_MODEL: 'fake-llm-e2e',
         AI_RATE_LIMIT_PER_MIN: '100',
         GENERAL_RATE_LIMIT_PER_MIN: '100000',
+        ADMIN_PASSWORD: 'e2e-admin-password-123',
+        LOGIN_RATE_LIMIT_PER_MIN: '1000',
+        APP_MODE: 'owner',
       },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      // публичный деморежим: отдельная схема БД, только чтение
+      command: 'node start-api.mjs',
+      url: `http://127.0.0.1:${DEMO_API_PORT}/api/health`,
+      env: { PORT: String(DEMO_API_PORT), DATABASE_URL: DEMO_DB, APP_MODE: 'demo', AUTO_SEED_DEMO: 'true', CORS_ORIGIN: `http://127.0.0.1:${DEMO_WEB_PORT}`, GENERAL_RATE_LIMIT_PER_MIN: '100000' },
+      reuseExistingServer: false,
+      timeout: 90_000,
+    },
+    {
+      command: `npx vite preview --host 127.0.0.1 --port ${DEMO_WEB_PORT} --strictPort`,
+      cwd: '../apps/web',
+      url: `http://127.0.0.1:${DEMO_WEB_PORT}`,
+      env: { VITE_API_PROXY: `http://127.0.0.1:${DEMO_API_PORT}` },
       reuseExistingServer: false,
       timeout: 60_000,
     },

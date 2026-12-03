@@ -9,6 +9,7 @@ import { ProductForm } from '../components/ProductForm';
 import { errorMessage } from '../lib/api';
 import { date, pct } from '../lib/format';
 import { useAiStatus, useDashboard, useDemo, useSyncFx } from '../lib/queries';
+import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
 import { PRODUCT_TEMPLATE } from '../lib/templates';
 
 export function DashboardPage() {
@@ -16,6 +17,7 @@ export function DashboardPage() {
   const ai = useAiStatus();
   const sync = useSyncFx();
   const demo = useDemo();
+  const readOnly = useReadOnly();
   const [showImport, setShowImport] = useState(false);
   const [showForm, setShowForm] = useState(false);
 
@@ -35,20 +37,22 @@ export function DashboardPage() {
       {t.demoProducts > 0 && (
         <Notice tone="warn">
           В каталоге {t.demoProducts} демонстрационных товаров (бренд DEMO). Цены, поставщики и предложения конкурентов вымышлены и не отражают реальный рынок.{' '}
-          <button className="font-medium underline" onClick={() => demo.remove.mutate()}>
-            Удалить демо-данные
-          </button>
+          {!readOnly && (
+            <button className="font-medium underline" onClick={() => demo.remove.mutate()}>
+              Удалить демо-данные
+            </button>
+          )}
         </Notice>
       )}
 
       {t.products === 0 ? (
         <Card>
           <EmptyState title="Каталог пуст" text="Загрузите явно помеченный демонстрационный набор, импортируйте свои данные из CSV или добавьте товар вручную.">
-            <Button variant="primary" loading={demo.load.isPending} onClick={() => demo.load.mutate()}>
+            <Button variant="primary" loading={demo.load.isPending} onClick={() => demo.load.mutate()} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
               Загрузить демо-данные
             </Button>
-            <Button onClick={() => setShowImport(true)}>Импорт CSV</Button>
-            <Button onClick={() => setShowForm(true)}>Добавить товар</Button>
+            <Button onClick={() => setShowImport(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>Импорт CSV</Button>
+            <Button onClick={() => setShowForm(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>Добавить товар</Button>
           </EmptyState>
           {demo.load.error && <p className="px-4 pb-4 text-center text-sm text-bad">{errorMessage(demo.load.error)}</p>}
         </Card>
@@ -94,7 +98,7 @@ export function DashboardPage() {
               <CardHeader
                 title="Курсы валют"
                 action={
-                  <Button variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()} aria-label="Обновить курсы ЦБ РФ">
+                  <Button variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()} aria-label="Обновить курсы ЦБ РФ" disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
                     <RefreshCw className="size-3.5" /> Обновить
                   </Button>
                 }

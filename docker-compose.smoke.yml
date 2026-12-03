@@ -1,0 +1,25 @@
+# Только для smoke-теста: изолированный проект, фейковый провайдер LLM (без платных вызовов).
+# Запуск: node scripts/docker-smoke.mjs
+services:
+  fake-openai:
+    image: node:22-bookworm-slim
+    command: ["node", "/app/fake-openai.mjs"]
+    environment:
+      FAKE_OPENAI_HOST: 0.0.0.0
+      FAKE_OPENAI_PORT: "4010"
+    volumes:
+      - ./e2e/fake-openai.mjs:/app/fake-openai.mjs:ro
+
+  api:
+    environment:
+      ADMIN_PASSWORD: ${SMOKE_PASSWORD:?}
+      OPENAI_API_KEY: smoke-fake-key
+      OPENAI_BASE_URL: http://fake-openai:4010/v1
+      OPENAI_MODEL: fake-llm-smoke
+      AI_RATE_LIMIT_PER_MIN: "100"
+      CORS_ORIGIN: http://localhost:${WEB_PORT}
+    depends_on:
+      db:
+        condition: service_healthy
+      fake-openai:
+        condition: service_started

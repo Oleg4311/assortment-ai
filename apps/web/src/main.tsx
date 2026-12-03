@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { AuthProvider } from './lib/auth';
+import { LoginPage } from './pages/LoginPage';
+import { Spinner } from './components/ui';
 import './index.css';
 import { AiPage } from './pages/AiPage';
 import { CatalogPage } from './pages/CatalogPage';
@@ -21,7 +24,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
+        <AuthProvider fallback={<Spinner />} loginView={(s, done) => <LoginPage state={s} onDone={done} />}>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<DashboardPage />} />
@@ -34,6 +38,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="*" element={<p className="py-20 text-center text-muted">Страница не найдена</p>} />
           </Route>
         </Routes>
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
     </ErrorBoundary>

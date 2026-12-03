@@ -1,11 +1,17 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import http from 'node:http';
+import request from 'supertest';
 import type { AddressInfo } from 'node:net';
 
 /** Создаёт приложение. Переменные окружения нужно задать ДО вызова (конфиг читается при импорте модуля). */
 export async function createTestApp(env: Record<string, string> = {}): Promise<INestApplication> {
+  // Файлы тестов выполняются в одном процессе: сбрасываем конфигурацию, чтобы окружение не «протекало» между наборами
+  for (const key of Object.keys(process.env)) {
+    if (/^(APP_MODE|ADMIN_|SESSION_|LOGIN_|COOKIE_|OPENAI_|AI_|CBR_|TRUST_PROXY|STATIC_|CSV_|AUTO_SEED)/.test(key)) delete process.env[key];
+  }
   process.env.GENERAL_RATE_LIMIT_PER_MIN = '100000';
+  process.env.ADMIN_PASSWORD = TEST_PASSWORD;
   for (const [k, v] of Object.entries(env)) process.env[k] = v;
   const { AppModule } = await import('../src/app.module');
   const { setupApp } = await import('../src/setup-app');
@@ -102,3 +108,30 @@ export function validCompletion(body: FakeOpenAi['requests'][number]['body'], us
     usage,
   };
 }
+
+export const TEST_PASSWORD = 'test-admin-password-123';
+
+export interface ApiClient {
+  get: (url: string) => request.Test;
+  post: (url: string) => request.Test;
+  put: (url: string) => request.Test;
+  patch: (url: string) => request.Test;
+  delete: (url: string) => request.Test;
+  csrfToken: string;
+}
+
+/** Клиент владельца: входит по паролю, хранит cookie сессии и подставляет CSRF-токен в изменяющие запросы */
+export async function authedApi(app: INestApplication): Promise<() => ApiClient> {
+  const agent = request.agent(app.getHttpServer());
+  const res = await agent.post('/api/auth/login').send({ username: 'admin', password: process.env.ADMIN_PASSWORD ?? TEST_PASSWORD }).expect(200);
+  const csrf = res.body.csrfToken as string;
+  const client: ApiClient = {
+    get: (u) => agent.get(u),
+    post: (u) => agent.post(u).set('x-csrf-token', csrf),
+    put: (u) => agent.put(u).set('x-csrf-token', csrf),
+    patch: (u) => agent.patch(u).set('x-csrf-token', csrf),
+    delete: (u) => agent.delete(u).set('x-csrf-token', csrf),
+    csrfToken: csrf,
+  };
+  return () => client;
+};

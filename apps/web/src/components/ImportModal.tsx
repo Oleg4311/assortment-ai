@@ -87,6 +87,8 @@ export function ImportModal({ title, endpoint, columnsHint, templateCsv, templat
               <Badge tone="good">Корректных: {accepted}</Badge>
               {report.willCreate !== undefined && !done && <Badge tone="muted">Новых: {report.willCreate}</Badge>}
               {report.willUpdate !== undefined && !done && <Badge tone="muted">Обновится: {report.willUpdate}</Badge>}
+              {report.unchanged !== undefined && report.unchanged > 0 && <Badge tone="muted">Без изменений: {report.unchanged}</Badge>}
+              {report.duplicates !== undefined && report.duplicates > 0 && <Badge tone="muted">Дубликатов: {report.duplicates}</Badge>}
               <Badge tone={report.errors.length ? 'bad' : 'muted'}>Ошибок: {report.errors.length}</Badge>
               <Badge tone={report.warnings.length ? 'warn' : 'muted'}>Предупреждений: {report.warnings.length}</Badge>
             </div>

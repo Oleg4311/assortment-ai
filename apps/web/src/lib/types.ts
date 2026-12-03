@@ -5,14 +5,17 @@ export type Verdict = 'STUDY' | 'TEST_SMALL_BATCH' | 'REPRICE' | 'REJECT';
 export interface Economics {
   calcVersion: string;
   missing: Array<'fxRate' | 'sellPrice'>;
+  unknownCosts: string[];
+  approximate: boolean;
+  fxRateDate: string | null;
   purchaseCostRub: string | null;
   duty: string | null;
-  logistics: string;
+  logistics: string | null;
   landedCost: string | null;
   commission: string | null;
-  advertising: string;
+  advertising: string | null;
   tax: string | null;
-  otherCost: string;
+  otherCost: string | null;
   totalUnitCost: string | null;
   sellPrice: string | null;
   contributionPerUnit: string | null;
@@ -31,12 +34,12 @@ export interface Product {
   sellPrice: string | null;
   currency: Currency;
   supplier: { id: number; name: string } | null;
-  logisticsCost: string;
-  dutyPct: string;
-  commissionPct: string;
-  adCost: string;
-  taxPct: string;
-  otherCost: string;
+  logisticsCost: string | null;
+  dutyPct: string | null;
+  commissionPct: string | null;
+  adCost: string | null;
+  taxPct: string | null;
+  otherCost: string | null;
   notes: string | null;
   isDemo: boolean;
   createdAt: string;
@@ -86,6 +89,7 @@ export interface Observation {
   isDemo: boolean;
   rawValue: string;
   note: string | null;
+  origin: 'MANUAL' | 'PRICE_LIST' | 'AUTO' | 'DEMO';
 }
 
 export interface CompetitorOffer {
@@ -138,6 +142,7 @@ export interface Scenario {
   contribution: string;
   contributionAfterFixed: string;
   unitsToCoverFixed: number | null;
+  approximate: boolean;
   disclaimer: string;
 }
 
@@ -177,6 +182,7 @@ export interface SourceDescriptor {
 }
 
 export interface AiStatus {
+  demo?: boolean;
   configured: boolean;
   model: string;
   promptVersion: string;
@@ -248,6 +254,8 @@ export interface ImportReport {
   dryRun: boolean;
   totalRows: number;
   validRows?: number;
+  unchanged?: number;
+  duplicates?: number;
   accepted?: number;
   imported?: number;
   willCreate?: number;

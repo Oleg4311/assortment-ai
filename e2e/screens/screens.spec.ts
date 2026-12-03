@@ -1,8 +1,8 @@
-import { test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { API, test } from '../fixtures';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const API = 'http://127.0.0.1:3100/api';
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/screenshots');
 
 async function shot(page: Page, name: string) {
@@ -18,20 +18,20 @@ async function setTheme(page: Page, dark: boolean) {
   }, dark);
 }
 
-test('скриншоты интерфейса на демонстрационных данных', async ({ page, request }) => {
+test('скриншоты интерфейса на демонстрационных данных', async ({ page, api }) => {
   test.setTimeout(120_000);
   // чистое состояние и демо-набор; курсы — настоящие курсы ЦБ РФ, если источник доступен
-  await request.delete(`${API}/demo`);
-  const list = await (await request.get(`${API}/products?pageSize=100`)).json();
-  for (const p of list.items) await request.delete(`${API}/products/${p.id}`);
-  await request.post(`${API}/demo/load`);
-  const sync = await request.post(`${API}/market/fx/sync`);
+  await api.delete(`${API}/demo`);
+  const list = await (await api.get(`${API}/products?pageSize=100`)).json();
+  for (const p of list.items) await api.delete(`${API}/products/${p.id}`);
+  await api.post(`${API}/demo/load`);
+  const sync = await api.post(`${API}/market/fx/sync`);
   if (!sync.ok()) {
     for (const [currency, rate] of [['USD', '80'], ['EUR', '90'], ['CNY', '11']]) {
-      await request.put(`${API}/market/fx/manual`, { data: { currency, rate } });
+      await api.put(`${API}/market/fx/manual`, { data: { currency, rate } });
     }
   }
-  const products = (await (await request.get(`${API}/products?pageSize=100&sort=sku&order=asc`)).json()).items as Array<{ id: number; sku: string }>;
+  const products = (await (await api.get(`${API}/products?pageSize=100&sort=sku&order=asc`)).json()).items as Array<{ id: number; sku: string }>;
   const id = (sku: string) => products.find((p) => p.sku === sku)!.id;
 
   await page.goto('/');

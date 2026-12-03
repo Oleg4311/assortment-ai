@@ -26,12 +26,12 @@ export function ProductForm({ product, onClose, onSaved }: Props) {
     currency: (product?.currency ?? 'USD') as Currency,
     sellPrice: num(product?.sellPrice),
     supplierName: product?.supplier?.name ?? '',
-    logisticsCost: num(product?.logisticsCost ?? '0'),
-    dutyPct: num(product?.dutyPct ?? '0'),
-    commissionPct: num(product?.commissionPct ?? '0'),
-    adCost: num(product?.adCost ?? '0'),
-    taxPct: num(product?.taxPct ?? '0'),
-    otherCost: num(product?.otherCost ?? '0'),
+    logisticsCost: num(product?.logisticsCost),
+    dutyPct: num(product?.dutyPct),
+    commissionPct: num(product?.commissionPct),
+    adCost: num(product?.adCost),
+    taxPct: num(product?.taxPct),
+    otherCost: num(product?.otherCost),
     notes: product?.notes ?? '',
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -42,6 +42,13 @@ export function ProductForm({ product, onClose, onSaved }: Props) {
     const body = {
       ...f,
       sellPrice: f.sellPrice.trim() === '' ? null : f.sellPrice,
+      // пустое поле расхода = «неизвестно» (null), а не 0
+      logisticsCost: f.logisticsCost.trim() === '' ? null : f.logisticsCost,
+      dutyPct: f.dutyPct.trim() === '' ? null : f.dutyPct,
+      commissionPct: f.commissionPct.trim() === '' ? null : f.commissionPct,
+      adCost: f.adCost.trim() === '' ? null : f.adCost,
+      taxPct: f.taxPct.trim() === '' ? null : f.taxPct,
+      otherCost: f.otherCost.trim() === '' ? null : f.otherCost,
       supplierName: f.supplierName.trim() === '' ? null : f.supplierName,
       notes: f.notes.trim() === '' ? null : f.notes,
     };
@@ -105,24 +112,25 @@ export function ProductForm({ product, onClose, onSaved }: Props) {
 
         <fieldset className="rounded-lg border border-line p-3">
           <legend className="px-1 text-xs font-semibold text-muted">Допущения по расходам на единицу</legend>
+          <p className="mb-2 text-xs text-muted">Пустое поле = «неизвестно»: расчёт будет помечен как приблизительный. Если расхода точно нет, введите 0.</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Логистика, ₽">
-              <Input value={f.logisticsCost} onChange={set('logisticsCost')} inputMode="decimal" />
+              <Input value={f.logisticsCost} onChange={set('logisticsCost')} inputMode="decimal" placeholder="неизвестно" />
             </Field>
             <Field label="Пошлина, % закупки">
-              <Input value={f.dutyPct} onChange={set('dutyPct')} inputMode="decimal" />
+              <Input value={f.dutyPct} onChange={set('dutyPct')} inputMode="decimal" placeholder="неизвестно" />
             </Field>
             <Field label="Комиссия, % цены">
-              <Input value={f.commissionPct} onChange={set('commissionPct')} inputMode="decimal" />
+              <Input value={f.commissionPct} onChange={set('commissionPct')} inputMode="decimal" placeholder="неизвестно" />
             </Field>
             <Field label="Реклама, ₽">
-              <Input value={f.adCost} onChange={set('adCost')} inputMode="decimal" />
+              <Input value={f.adCost} onChange={set('adCost')} inputMode="decimal" placeholder="неизвестно" />
             </Field>
             <Field label="Налог, % выручки">
-              <Input value={f.taxPct} onChange={set('taxPct')} inputMode="decimal" />
+              <Input value={f.taxPct} onChange={set('taxPct')} inputMode="decimal" placeholder="неизвестно" />
             </Field>
             <Field label="Прочие расходы, ₽">
-              <Input value={f.otherCost} onChange={set('otherCost')} inputMode="decimal" />
+              <Input value={f.otherCost} onChange={set('otherCost')} inputMode="decimal" placeholder="неизвестно" />
             </Field>
           </div>
         </fieldset>

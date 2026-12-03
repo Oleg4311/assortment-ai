@@ -1,10 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct, type FakeOpenAi } from './helpers';
+import { createTestApp, resetDb, startFakeOpenAi, validCompletion, validProduct, type FakeOpenAi, authedApi, type ApiClient } from './helpers';
 
 let fake: FakeOpenAi;
 let app: INestApplication;
-const api = () => request(app.getHttpServer());
+let api: () => ApiClient;
 
 beforeAll(async () => {
   fake = await startFakeOpenAi();
@@ -19,6 +18,7 @@ beforeAll(async () => {
     OPENAI_PRICE_INPUT_PER_1M: '1',
     OPENAI_PRICE_OUTPUT_PER_1M: '2',
   });
+    api = await authedApi(app);
 });
 afterAll(async () => {
   await app.close();
@@ -49,7 +49,7 @@ describe('AI-анализ (API, фейковый OpenAI)', () => {
     expect(res.body.cached).toBe(false);
     expect(res.body.status).toBe('SUCCESS');
     expect(res.body.result.items[0]).toMatchObject({ productId: ids[0], verdict: 'TEST_SMALL_BATCH' });
-    expect(res.body).toMatchObject({ promptVersion: 'v2', calcVersion: '1.0.0', model: 'fake-model-1', promptTokens: 1000, completionTokens: 200, attempts: 1 });
+    expect(res.body).toMatchObject({ promptVersion: 'v2', calcVersion: '2.0.0', model: 'fake-model-1', promptTokens: 1000, completionTokens: 200, attempts: 1 });
     expect(res.body.costUsd).toBe('0.0014'); // 1000*1/1e6 + 200*2/1e6 (Decimal без хвостовых нулей)
     expect(res.body.durationMs).toBeGreaterThanOrEqual(0);
     expect(res.body.sources.some((s: { type: string }) => s.type === 'calculation')).toBe(true);
@@ -136,6 +136,15 @@ describe('AI-анализ (API, фейковый OpenAI)', () => {
     const res = await api().post('/api/ai/analyze').send({ productIds: [id] }).expect(200);
     expect(res.body.result.items[0]).toMatchObject({ verdict: 'STUDY', confidence: 'low' });
     expect(res.body.result.guards.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('приблизительная экономика (неизвестные расходы): нет «тестовой закупки», уверенность не выше средней', async () => {
+    const id = (await api().post('/api/products').send(validProduct({ sku: 'AP-1', logisticsCost: null, adCost: null })).expect(201)).body.id;
+    const res = await api().post('/api/ai/analyze').send({ productIds: [id] }).expect(200);
+    expect(res.body.result.items[0]).toMatchObject({ verdict: 'STUDY', confidence: 'medium' });
+    expect(res.body.input.facts[`p${id}.economicsApproximate`]).toMatch(/неизвестны статьи расходов/);
+    expect(res.body.input.facts[`p${id}.logisticsCost`]).toBeUndefined();
+    expect(res.body.result.guards.join(' ')).toMatch(/приблизительная/);
   });
 
   it('429 от OpenAI: повтор с паузой, затем успех', async () => {
