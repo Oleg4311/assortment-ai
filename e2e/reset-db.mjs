@@ -9,11 +9,11 @@ const apiDir = path.resolve(here, '../apps/api');
 export const E2E_DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://assortment:assortment@127.0.0.1:5433/assortment?schema=e2e';
 
-export async function resetDb() {
-  execSync('npx prisma migrate deploy', { cwd: apiDir, env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL }, stdio: 'pipe' });
+export async function resetDb(url = E2E_DATABASE_URL) {
+  execSync('npx prisma migrate deploy', { cwd: apiDir, env: { ...process.env, DATABASE_URL: url }, stdio: 'pipe' });
   const require = createRequire(path.join(apiDir, 'package.json'));
   const { PrismaClient } = require('@prisma/client');
-  const prisma = new PrismaClient({ datasources: { db: { url: E2E_DATABASE_URL } } });
+  const prisma = new PrismaClient({ datasources: { db: { url } } });
   try {
     await prisma.$executeRawUnsafe('TRUNCATE "AnalysisRun","MarketObservation","Product","Supplier","FxRate","Session" RESTART IDENTITY CASCADE');
   } finally {

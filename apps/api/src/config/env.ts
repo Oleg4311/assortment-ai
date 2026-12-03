@@ -42,6 +42,8 @@ const schema = z.object({
   SESSION_IDLE_MINUTES: z.coerce.number().positive().max(1440).default(120),
   /** true — cookie только по HTTPS (обязательно при публичном развёртывании) */
   COOKIE_SECURE: z.string().optional().transform((v) => v === 'true' || v === '1'),
+  /** Лимит запросов входа в минуту с одного адреса */
+  LOGIN_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(10),
   LOGIN_MAX_FAILURES: z.coerce.number().int().positive().default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().positive().default(15),
   AUTO_SEED_DEMO: z

@@ -21,6 +21,8 @@ import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
 import { safeHref } from '../lib/safe-url';
 import type { Observation, ProductDetail } from '../lib/types';
 
+const ORIGIN_LABEL = { MANUAL: 'ручной ввод', PRICE_LIST: 'прайс-лист', AUTO: 'автоматически', DEMO: 'демо' } as const;
+
 const COST_LABEL: Record<string, string> = {
   logisticsCost: 'логистика',
   dutyPct: 'пошлина',
@@ -257,7 +259,7 @@ function MarketSection({ p }: { p: ProductDetail }) {
     <Card>
       <CardHeader
         title="Рыночные данные"
-        hint="Только подтверждённые цены со ссылкой на источник и датой. Неизвестное остаётся неизвестным."
+        hint="Цены со ссылкой и датой. Отметка «проверено» — это ваша отметка, а не независимая проверка. Неизвестное остаётся неизвестным."
         action={
           <Button onClick={() => setShowForm((s) => !s)} aria-expanded={showForm} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
             {showForm ? 'Скрыть форму' : 'Добавить цену'}
@@ -394,7 +396,8 @@ function ObservationList({ productId, onDelete }: { productId: number; onDelete:
               <th className="px-3 py-1.5">Источник</th>
               <th className="px-3 py-1.5">Исходное значение</th>
               <th className="px-3 py-1.5">Дата</th>
-              <th className="px-3 py-1.5">Проверено</th>
+              <th className="px-3 py-1.5">Происхождение</th>
+              <th className="px-3 py-1.5">Отмечено вами как проверенное</th>
               <th />
             </tr>
           </thead>
@@ -411,6 +414,7 @@ function ObservationList({ productId, onDelete }: { productId: number; onDelete:
                   {o.rawValue} → {money(o.price, o.currency)}
                 </td>
                 <td className="px-3 py-1.5">{date(o.observedAt)}</td>
+                <td className="px-3 py-1.5">{ORIGIN_LABEL[o.origin]}</td>
                 <td className="px-3 py-1.5">{o.verified ? 'да' : 'нет'}</td>
                 <td className="px-3 py-1.5 text-right">
                   <button className="text-bad hover:underline disabled:opacity-40" disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined} onClick={() => confirm('Удалить наблюдение?') && onDelete(o.id)}>

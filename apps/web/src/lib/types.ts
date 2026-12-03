@@ -89,6 +89,7 @@ export interface Observation {
   isDemo: boolean;
   rawValue: string;
   note: string | null;
+  origin: 'MANUAL' | 'PRICE_LIST' | 'AUTO' | 'DEMO';
 }
 
 export interface CompetitorOffer {
@@ -253,6 +254,8 @@ export interface ImportReport {
   dryRun: boolean;
   totalRows: number;
   validRows?: number;
+  unchanged?: number;
+  duplicates?: number;
   accepted?: number;
   imported?: number;
   willCreate?: number;

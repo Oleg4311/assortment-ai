@@ -11,6 +11,8 @@ import { AuthedRequest, isTrustedOrigin, readCookie } from './auth.guard';
 import { AuthService, SESSION_COOKIE } from './auth.service';
 import { Public } from './public.decorator';
 
+const LOGIN_LIMIT = Number(process.env.LOGIN_RATE_LIMIT_PER_MIN ?? 10);
+
 const loginSchema = z.object({ username: z.string().min(1).max(100), password: z.string().min(1).max(500) });
 
 @ApiTags('auth')
@@ -43,7 +45,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: LOGIN_LIMIT, ttl: 60_000 } })
   @ZodBody(loginSchema)
   @ApiOperation({ summary: 'Вход владельца (cookie-сессия, httpOnly, SameSite=Strict)' })
   async login(@Req() req: AuthedRequest, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {

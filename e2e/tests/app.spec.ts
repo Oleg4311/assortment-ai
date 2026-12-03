@@ -1,15 +1,15 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { API, expect, test, type OwnerApi } from '../fixtures';
 
-const API = 'http://127.0.0.1:3100/api';
 
-async function cleanAll(request: APIRequestContext) {
+async function cleanAll(request: OwnerApi) {
   await request.delete(`${API}/demo`);
   const list = await (await request.get(`${API}/products?pageSize=100`)).json();
   for (const p of list.items) await request.delete(`${API}/products/${p.id}`);
   await request.put(`${API}/market/fx/manual`, { data: { currency: 'USD', rate: '80' } });
 }
 
-async function createProduct(request: APIRequestContext, over: Record<string, unknown> = {}) {
+async function createProduct(request: OwnerApi, over: Record<string, unknown> = {}) {
   const res = await request.post(`${API}/products`, {
     data: {
       sku: 'E2E-001', name: 'E2E принтер', category: 'PRINTER', brand: 'E2E', model: 'X1',
@@ -22,8 +22,8 @@ async function createProduct(request: APIRequestContext, over: Record<string, un
   return (await res.json()) as { id: number };
 }
 
-test.beforeEach(async ({ request }) => {
-  await cleanAll(request);
+test.beforeEach(async ({ api }) => {
+  await cleanAll(api);
 });
 
 test('пустой каталог → загрузка демо-данных → Dashboard с пометкой «демо»', async ({ page }) => {
@@ -81,9 +81,9 @@ test('ошибка валидации формы показывается пол
   await expect(dlg.getByText(/Некорректные данные запроса/)).toBeVisible();
 });
 
-test('поиск, фильтр и сортировка каталога', async ({ page, request }) => {
-  await createProduct(request, { sku: 'A-1', name: 'Альфа принтер', sellPrice: '30000' });
-  await createProduct(request, { sku: 'B-1', name: 'Бета пластик', category: 'FILAMENT', purchasePrice: '5', sellPrice: '800' });
+test('поиск, фильтр и сортировка каталога', async ({ page, api }) => {
+  await createProduct(api, { sku: 'A-1', name: 'Альфа принтер', sellPrice: '30000' });
+  await createProduct(api, { sku: 'B-1', name: 'Бета пластик', category: 'FILAMENT', purchasePrice: '5', sellPrice: '800' });
   await page.goto('/catalog');
   await expect(page.getByRole('link', { name: 'Альфа принтер' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Бета пластик' })).toBeVisible();
@@ -125,8 +125,8 @@ test('импорт CSV: проверка показывает ошибки и п
   await expect(page.getByRole('link', { name: "'=HYPERLINK" })).toBeVisible(); // нейтрализовано апострофом
 });
 
-test('рыночные данные: цена конкурента со ссылкой, сравнение, изменение цены; сценарий', async ({ page, request }) => {
-  const { id } = await createProduct(request, { currency: 'RUB', purchasePrice: '5000', sellPrice: '9000', dutyPct: '0', logisticsCost: '0', commissionPct: '10', adCost: '0', taxPct: '0', otherCost: '0' });
+test('рыночные данные: цена конкурента со ссылкой, сравнение, изменение цены; сценарий', async ({ page, api }) => {
+  const { id } = await createProduct(api, { currency: 'RUB', purchasePrice: '5000', sellPrice: '9000', dutyPct: '0', logisticsCost: '0', commissionPct: '10', adCost: '0', taxPct: '0', otherCost: '0' });
   await page.goto(`/products/${id}`);
   await expect(page.getByText('Нет рыночных наблюдений')).toBeVisible();
 
@@ -156,8 +156,8 @@ test('рыночные данные: цена конкурента со ссыл
   await expect(page.getByText('Количество задаёте вы — это не прогноз спроса')).toBeVisible();
 });
 
-test('AI-анализ (фейковый LLM): результат с фактами, повтор берётся из кэша, история', async ({ page, request }) => {
-  const { id } = await createProduct(request);
+test('AI-анализ (фейковый LLM): результат с фактами, повтор берётся из кэша, история', async ({ page, api }) => {
+  const { id } = await createProduct(api);
   await page.goto(`/ai?ids=${id}`);
   await expect(page.getByText('AI не настроен')).toHaveCount(0);
   await page.getByRole('button', { name: /Проанализировать/ }).click();
@@ -169,10 +169,10 @@ test('AI-анализ (фейковый LLM): результат с фактам
   await expect(result.getByText('marginPct').first()).toBeVisible(); // ссылка на факт
   await expect(result.getByText('fake-llm-e2e')).toBeVisible();
 
-  const before = (await (await request.get('http://127.0.0.1:4010/__count')).json()).count;
+  const before = (await (await api.get('http://127.0.0.1:4010/__count')).json()).count;
   await page.getByRole('button', { name: /Проанализировать/ }).click();
   await expect(page.getByText(/показан сохранённый результат/)).toBeVisible();
-  const after = (await (await request.get('http://127.0.0.1:4010/__count')).json()).count;
+  const after = (await (await api.get('http://127.0.0.1:4010/__count')).json()).count;
   expect(after).toBe(before); // повторный запрос не ушёл в модель
 
   await page.getByRole('link', { name: 'История анализа' }).click();
@@ -197,9 +197,9 @@ test('AI без ключа: раздел показывает понятную �
   await expect(page.getByRole('button', { name: /Проанализировать/ })).toBeDisabled();
 });
 
-test('сравнение товаров из каталога', async ({ page, request }) => {
-  await createProduct(request, { sku: 'CMP-1', name: 'Сравнение раз' });
-  await createProduct(request, { sku: 'CMP-2', name: 'Сравнение два', sellPrice: '20000' });
+test('сравнение товаров из каталога', async ({ page, api }) => {
+  await createProduct(api, { sku: 'CMP-1', name: 'Сравнение раз' });
+  await createProduct(api, { sku: 'CMP-2', name: 'Сравнение два', sellPrice: '20000' });
   await page.goto('/catalog');
   await page.getByLabel('Выбрать CMP-1').check();
   await page.getByLabel('Выбрать CMP-2').check();

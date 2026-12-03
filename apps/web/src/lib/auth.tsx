@@ -46,8 +46,9 @@ export function AuthProvider({ children, fallback, loginView }: { children: Reac
       logout: async () => {
         await api<void>('/auth/logout', { method: 'POST' }).catch(() => undefined);
         setCsrfToken(null);
-        qc.clear();
-        await qc.invalidateQueries({ queryKey: ['auth-me'] });
+        // кэш чужих данных удаляется, а состояние авторизации перезапрашивается активными подписчиками
+        qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth-me' });
+        await qc.resetQueries({ queryKey: ['auth-me'] });
       },
     };
   }, [q.data, qc]);
