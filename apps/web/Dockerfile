@@ -10,6 +10,8 @@ COPY apps/web apps/web
 RUN npm run build -w apps/web
 
 FROM nginx:1.27-alpine
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# шаблон nginx: переменные окружения подставляются при старте
+COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
+ENV API_UPSTREAM=api:3000
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

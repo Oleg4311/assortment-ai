@@ -30,7 +30,7 @@ export function isTrustedOrigin(req: Request, corsOrigins: string[]): boolean {
   if (!origin) return true; // небраузерный клиент; CSRF-токен проверяется отдельно
   try {
     const url = new URL(origin);
-    const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host;
+    const host = req.headers.host;
     return url.host === host || corsOrigins.includes(origin);
   } catch {
     return false;

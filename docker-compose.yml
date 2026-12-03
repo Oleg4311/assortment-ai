@@ -1,9 +1,32 @@
+name: assortment-ai
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 20s
+  restart: unless-stopped
+
+x-web: &web
+  build:
+    context: .
+    dockerfile: apps/web/Dockerfile
+  restart: unless-stopped
+
 services:
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: assortment
-      POSTGRES_PASSWORD: assortment
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-assortment}
       POSTGRES_DB: assortment
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -12,40 +35,67 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
+  # Режим владельца: вход по паролю. Порт API и БД наружу не публикуются.
   api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    depends_on:
-      db:
-        condition: service_healthy
+    <<: *api
     environment:
-      DATABASE_URL: postgresql://assortment:assortment@db:5432/assortment
+      DATABASE_URL: postgresql://assortment:${POSTGRES_PASSWORD:-assortment}@db:5432/assortment
       PORT: "3000"
-      # за nginx: лимиты частоты считаются по реальному адресу клиента (X-Forwarded-For)
+      APP_MODE: owner
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      # задайте ADMIN_PASSWORD (не менее 12 символов) или ADMIN_PASSWORD_HASH; без пароля защищённые маршруты вернут 503
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      # true — только по HTTPS (обязательно при публичном доступе)
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # за nginx: лимиты частоты считаются по реальному адресу клиента
       TRUST_PROXY: "1"
-      CORS_ORIGIN: http://localhost:8080
-      # true — загрузить демонстрационные данные (вымышленные, помечены «ДЕМО»)
-      AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-true}
-      # Секреты берутся из окружения/файла .env, в образ не попадают
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      AI_TEMPERATURE: ${AI_TEMPERATURE:-}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-8000}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_PRICE_INPUT_PER_1M: ${OPENAI_PRICE_INPUT_PER_1M:-}
       OPENAI_PRICE_OUTPUT_PER_1M: ${OPENAI_PRICE_OUTPUT_PER_1M:-}
       AI_RATE_LIMIT_PER_MIN: ${AI_RATE_LIMIT_PER_MIN:-5}
       AI_DAILY_RUN_LIMIT: ${AI_DAILY_RUN_LIMIT:-100}
-    ports:
-      - "3000:3000"
 
   web:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
+    <<: *web
+    environment:
+      API_UPSTREAM: api:3000
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
+
+  # Публичная демонстрация (только чтение, отдельная схема БД, без ключей LLM): docker compose --profile demo up -d
+  demo-api:
+    <<: *api
+    profiles: [demo]
+    environment:
+      DATABASE_URL: postgresql://assortment:${POSTGRES_PASSWORD:-assortment}@db:5432/assortment?schema=demo
+      PORT: "3000"
+      APP_MODE: demo
+      TRUST_PROXY: "1"
+      CORS_ORIGIN: http://localhost:${DEMO_PORT:-8081}
+      AUTO_SEED_DEMO: "true"
+
+  demo-web:
+    <<: *web
+    profiles: [demo]
+    environment:
+      API_UPSTREAM: demo-api:3000
+    depends_on:
+      demo-api:
+        condition: service_healthy
+    ports:
+      - "${DEMO_PORT:-8081}:80"
 
 volumes:
   pgdata:

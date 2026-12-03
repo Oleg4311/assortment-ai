@@ -1,0 +1,4 @@
+sku,name,category,brand,model,purchase_price,sell_price,currency,supplier,logistics,duty_pct,commission_pct,ad_cost,tax_pct,other_cost,notes
+REAL-ENDER3V3SE,Creality Ender-3 V3 SE,PRINTER,Creality,Ender-3 V3 SE,169.00,,USD,Creality US Store,,,,,,,"Реальный товар. Цена закупки = розничная цена магазина производителя (не оптовая), проверить перед использованием. Расходы и цена продажи неизвестны."
+REAL-HYPERPLA,Creality Hyper Series PLA 1 кг,FILAMENT,Creality,Hyper PLA 1kg,19.99,,USD,Creality US Store,,,,,,,"Реальный товар. Розничная цена со скидкой (рядом указано 32.99), не оптовая."
+REAL-PRUSAMENT-PETG,Prusament PETG Jet Black 1 кг,FILAMENT,Prusa Research,Prusament PETG,25.49,,USD,Prusa Research (e-shop),,,,,,,"Реальный товар. Страница показывала регион доставки Казахстан и USD: цена зависит от региона."

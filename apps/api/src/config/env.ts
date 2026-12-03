@@ -12,12 +12,19 @@ const schema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   /** Секрет хранится только на сервере. Пусто — AI-раздел показывает инструкцию по настройке. */
   OPENAI_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
-  OPENAI_MODEL: z.string().default('gpt-4o-mini'),
+  /** По документации OpenAI (проверено 2026-12-03) gpt-4o-mini объявлен устаревшим, рекомендованная замена — gpt-6-luna */
+  OPENAI_MODEL: z.string().default('gpt-6-luna'),
+  /** Передаётся в запрос только если задана: не все модели принимают temperature */
+  AI_TEMPERATURE: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === '' ? undefined : Number(v)))
+    .pipe(z.number().min(0).max(2).optional()),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),
   AI_RETRY_BASE_MS: z.coerce.number().int().nonnegative().default(500),
   /** Максимум токенов ответа модели */
-  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(200).max(16000).default(3000),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(200).max(32000).default(8000),
   /** Максимальный размер пользовательского сообщения (символов) — защита от раздутого запроса */
   AI_MAX_INPUT_CHARS: z.coerce.number().int().min(1000).default(60000),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),

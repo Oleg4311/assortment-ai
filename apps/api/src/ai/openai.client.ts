@@ -69,7 +69,7 @@ export class OpenAiClient {
         body: JSON.stringify({
           model: this.env.OPENAI_MODEL,
           messages,
-          temperature: 0.2,
+          ...(this.env.AI_TEMPERATURE === undefined ? {} : { temperature: this.env.AI_TEMPERATURE }),
           max_completion_tokens: this.env.AI_MAX_OUTPUT_TOKENS,
           response_format: { type: 'json_object' },
         }),
