@@ -99,7 +99,12 @@ try {
   assert.equal(cached.cached, true);
   const runs = await call('GET', '/ai/runs');
   assert.equal(runs.json.length, 2);
-  console.log(`\nРеальная интеграция проверена. Всего токенов: ${totalIn} входных, ${totalOut} выходных.`);
+  const real = !process.env.OPENAI_BASE_URL || new URL(process.env.OPENAI_BASE_URL).hostname === 'api.openai.com';
+  console.log(
+    real
+      ? `\nРеальная интеграция с OpenAI проверена. Всего токенов: ${totalIn} входных, ${totalOut} выходных.`
+      : `\nСценарий пройден против ${process.env.OPENAI_BASE_URL} — это НЕ подтверждение интеграции с OpenAI.`,
+  );
 } finally {
   child.kill();
 }
