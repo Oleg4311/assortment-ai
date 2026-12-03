@@ -10,7 +10,7 @@ COPY apps/web apps/web
 COPY apps/api/src/finance/finance.ts apps/api/src/finance/finance.ts
 RUN npm run build -w apps/web
 
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 # шаблон nginx: переменные окружения подставляются при старте
 COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
 ENV API_UPSTREAM=api:3000
