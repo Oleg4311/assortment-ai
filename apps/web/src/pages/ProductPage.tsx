@@ -7,7 +7,7 @@ import { ProductForm } from '../components/ProductForm';
 import { ContributionNote, FlagBadges } from '../components/shared';
 import { Badge, Button, Card, CardHeader, DemoBadge, EmptyState, ErrorState, Field, Input, Notice, Select, Spinner, Stat } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
-import { CATEGORY_LABEL, CONFIDENCE_LABEL, VERDICT_LABEL, date, marginTone, money, pct, rub, signedPct, UNKNOWN } from '../lib/format';
+import { CATEGORY_LABEL, CONFIDENCE_LABEL, VERDICT_LABEL, bound, date, marginTone, money, pct, rub, signedPct, UNKNOWN } from '../lib/format';
 import {
   useAiRuns,
   useDeleteObservation,
@@ -98,11 +98,11 @@ export function ProductPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Stat label="Закупка" value={money(p.purchasePrice, p.currency)} hint={e.purchaseCostRub ? `${rub(e.purchaseCostRub)} по курсу` : 'курс неизвестен'} />
-        <Stat label="Себестоимость поступления" value={rub(e.landedCost)} hint="закупка + пошлина + логистика" tone={e.landedCost ? undefined : 'muted'} />
+        <Stat testId="stat-landed" label="Себестоимость поступления" value={bound('≥', e.landedCost, rub(e.landedCost), e.approximate)} hint={e.approximate ? 'не меньше: часть расходов неизвестна' : 'закупка + пошлина + логистика'} tone={e.landedCost ? undefined : 'muted'} />
         <Stat label="Цена продажи" value={rub(e.sellPrice)} tone={e.sellPrice ? undefined : 'muted'} />
         <Stat label={e.approximate ? 'Марж. доход / ед. (≤)' : 'Марж. доход / ед.'} value={`${e.approximate && e.contributionPerUnit ? '≤ ' : ''}${rub(e.contributionPerUnit)}`} tone={e.contributionPerUnit === null ? 'muted' : Number(e.contributionPerUnit) < 0 ? 'bad' : 'good'} hint={e.approximate ? 'оценка сверху: часть расходов неизвестна' : 'не чистая прибыль'} />
-        <Stat label="Маржинальность" value={`${e.approximate && e.marginPct ? '≤ ' : ''}${pct(e.marginPct)}`} tone={marginTone(e.marginPct)} />
-        <Stat label="Цена безубыточности" value={rub(e.breakEvenPrice)} hint="маржинальный доход = 0" tone={e.breakEvenPrice ? undefined : 'muted'} />
+        <Stat testId="stat-margin" label="Маржинальность" value={bound('≤', e.marginPct, pct(e.marginPct), e.approximate)} tone={marginTone(e.marginPct)} />
+        <Stat testId="stat-breakeven" label="Цена безубыточности" value={bound('≥', e.breakEvenPrice, rub(e.breakEvenPrice), e.approximate)} hint={e.approximate ? 'не ниже этой цены: часть расходов неизвестна' : 'маржинальный доход = 0'} tone={e.breakEvenPrice ? undefined : 'muted'} />
       </div>
       {e.approximate && (
         <Notice tone="warn">
@@ -276,7 +276,7 @@ function MarketSection({ p }: { p: ProductDetail }) {
           <>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Stat label="Конкуренты: мин." value={rub(data.competitors.min)} tone={data.competitors.min ? undefined : 'muted'} />
-              <Stat label="Конкуренты: медиана" value={rub(data.competitors.median)} tone={data.competitors.median ? undefined : 'muted'} hint={`подтверждённых предложений: ${data.competitors.offers.length}`} />
+              <Stat testId="stat-median" label="Конкуренты: медиана" value={rub(data.competitors.median)} tone={data.competitors.median ? undefined : 'muted'} hint={`подтверждённых предложений: ${data.competitors.offers.length}`} />
               <Stat label="Наша цена к медиане" value={signedPct(data.competitors.ownVsMedianPct)} tone={data.competitors.ownVsMedianPct ? undefined : 'muted'} />
               <Stat
                 label="Последняя цена поставщика"

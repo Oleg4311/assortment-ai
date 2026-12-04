@@ -221,7 +221,7 @@ export interface AiRun {
   id: number;
   productIds: number[];
   status: 'SUCCESS' | 'FAILED';
-  result: { summary: string; items: AiItem[]; comparison: string | null; guards: string[] } | null;
+  result: { summary: string; items: AiItem[]; comparison: string | null; guards: string[]; unverifiedNumbers?: string[] } | null;
   error: string | null;
   model: string;
   promptVersion: string;
