@@ -121,11 +121,21 @@ jobs:
           docker build -f Dockerfile.fullstack -t assortment-fullstack .
           for i in $(seq 1 30); do docker exec fsdb pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
           # как на Render: порт задаётся переменной PORT (по умолчанию 10000)
-          docker run -d --name fsapp --network fs -p 8099:10000 -e PORT=10000 -e DATABASE_URL=postgresql://postgres:pw@fsdb:5432/app -e APP_MODE=demo -e AUTO_SEED_DEMO=true assortment-fullstack
+          docker run -d --name fsapp --network fs --memory=512m -p 8099:10000 -e PORT=10000 -e DATABASE_URL=postgresql://postgres:pw@fsdb:5432/app -e APP_MODE=demo -e AUTO_SEED_DEMO=true assortment-fullstack
           for i in $(seq 1 60); do curl -sf http://localhost:8099/api/health && break; sleep 2; done
           curl -sf http://localhost:8099/api/auth/me | grep '"mode":"demo"'
           curl -sf http://localhost:8099/catalog | grep 'id="root"'
           curl -sfI http://localhost:8099/ | grep -i "content-security-policy: default-src 'self'"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8099/api/demo/load)" = 403
+      - name: Полная версия как в render.yaml (owner, 512 МБ) — приёмочный сценарий и сохранность после перезапуска
+        run: |
+          set -e
+          docker run -d --name fsowner --network fs --memory=512m -p 8100:10000 -e PORT=10000 -e APP_MODE=owner -e ADMIN_PASSWORD=ci-owner-password-123 -e "DATABASE_URL=postgresql://postgres:pw@fsdb:5432/app?schema=owner" assortment-fullstack
+          for i in $(seq 1 60); do curl -sf http://localhost:8100/api/health && break; sleep 2; done
+          ADMIN_PASSWORD=ci-owner-password-123 node scripts/verify-deployment.mjs http://localhost:8100
+          docker restart fsowner
+          for i in $(seq 1 60); do curl -sf http://localhost:8100/api/health && break; sleep 2; done
+          ADMIN_PASSWORD=ci-owner-password-123 node scripts/verify-deployment.mjs http://localhost:8100 | tee verify.log
+          grep -q "данные пережили" verify.log
       - if: failure()
-        run: docker logs fsapp || true
+        run: docker logs fsapp || true; docker logs fsowner || true

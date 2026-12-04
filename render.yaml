@@ -1,13 +1,15 @@
-# Blueprint Render: публичная демонстрация (только чтение) — один контейнер и управляемая PostgreSQL.
-# Требуется вход владельца аккаунта Render: https://render.com/deploy?repo=https://github.com/Oleg4311/assortment-ai
-# Бесплатные тарифы Render имеют ограничения (засыпание сервиса, срок жизни бесплатной БД) — см. docs/DEPLOYMENT.md.
+# Blueprint Render: полная рабочая версия (вход владельца, изменение данных, AI) — один контейнер и PostgreSQL.
+# Развёртывание: https://render.com/deploy?repo=https://github.com/Oleg4311/assortment-ai
+# При создании Render спросит значения переменных с «sync: false»: пароль владельца и (по желанию) ключ OpenAI.
+# Секреты хранятся только в Render. Ограничения бесплатного тарифа — в docs/DEPLOYMENT.md.
+# Публичный просмотр без входа — отдельная статическая демонстрация на GitHub Pages.
 databases:
-  - name: assortment-demo-db
+  - name: assortment-db
     plan: free
 
 services:
   - type: web
-    name: assortment-ai-demo
+    name: assortment-ai
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile.fullstack
@@ -15,12 +17,27 @@ services:
     envVars:
       - key: DATABASE_URL
         fromDatabase:
-          name: assortment-demo-db
+          name: assortment-db
           property: connectionString
       - key: APP_MODE
-        value: demo
-      - key: AUTO_SEED_DEMO
-        value: "true"
+        value: owner
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD # не короче 12 символов
+        sync: false
+      - key: OPENAI_API_KEY # можно оставить пустым: всё, кроме AI-раздела, работает
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-6-luna
+      # тарифы только для показа стоимости вызова; проверьте актуальные на странице тарифов OpenAI
+      - key: OPENAI_PRICE_INPUT_PER_1M
+        value: "0.10"
+      - key: OPENAI_PRICE_OUTPUT_PER_1M
+        value: "0.50"
+      - key: AI_DAILY_RUN_LIMIT
+        value: "20"
+      - key: AI_RATE_LIMIT_PER_MIN
+        value: "5"
       - key: TRUST_PROXY
         value: "1"
       - key: COOKIE_SECURE

@@ -2,13 +2,16 @@
 //
 //   OPENAI_API_KEY=sk-... OPENAI_SMOKE_CONFIRM=1 npm run build && npm run smoke:openai
 //
-// Бюджет ограничен: не более 4 обращений к модели (AI_DAILY_RUN_LIMIT), 3 тестовых товара, ограничение токенов ответа.
-// Нужна PostgreSQL (SMOKE_DATABASE_URL, по умолчанию dev-БД :5433, отдельная схема openai_smoke).
+// Бюджет ограничен: три анализа (с повторами не более 8 обращений), ограничение токенов ответа.
+// PostgreSQL: SMOKE_DATABASE_URL, иначе dev-БД :5433, а если она не запущена — временная встроенная.
 import { execSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.resolve(here, '../apps/api');
@@ -20,7 +23,23 @@ if (process.env.OPENAI_SMOKE_CONFIRM !== '1') {
   console.error('Запросы платные. Подтвердите запуск переменной OPENAI_SMOKE_CONFIRM=1.');
   process.exit(2);
 }
-const DB = process.env.SMOKE_DATABASE_URL ?? 'postgresql://assortment:assortment@127.0.0.1:5433/assortment?schema=openai_smoke';
+const listening = (port) =>
+  new Promise((resolve) => {
+    const s = net.connect(port, '127.0.0.1', () => (s.end(), resolve(true)));
+    s.on('error', () => resolve(false));
+  });
+let embedded = null;
+let DB = process.env.SMOKE_DATABASE_URL;
+if (!DB && (await listening(5433))) DB = 'postgresql://assortment:assortment@127.0.0.1:5433/assortment?schema=openai_smoke';
+if (!DB) {
+  const load = createRequire(path.join(apiDir, 'package.json'));
+  const { default: EmbeddedPostgres } = await import(pathToFileURL(load.resolve('embedded-postgres')).href);
+  embedded = new EmbeddedPostgres({ databaseDir: fs.mkdtempSync(path.join(os.tmpdir(), 'openai-smoke-pg-')), user: 'smoke', password: 'smoke', port: 5546, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
+  await embedded.initialise();
+  await embedded.start();
+  await embedded.createDatabase('smoke');
+  DB = 'postgresql://smoke:smoke@127.0.0.1:5546/smoke';
+}
 const PORT = 3300;
 const PASSWORD = 'openai-smoke-password-123';
 process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -34,7 +53,7 @@ await prisma.$disconnect();
 
 const child = spawn(process.execPath, ['dist/main.js'], {
   cwd: apiDir,
-  env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PASSWORD: PASSWORD, APP_MODE: 'owner', AI_DAILY_RUN_LIMIT: '4', AI_MAX_RETRIES: '1', CORS_ORIGIN: `http://127.0.0.1:${PORT}` },
+  env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PASSWORD: PASSWORD, APP_MODE: 'owner', AI_DAILY_RUN_LIMIT: '8', AI_MAX_RETRIES: '1', CORS_ORIGIN: `http://127.0.0.1:${PORT}` },
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 const base = `http://127.0.0.1:${PORT}/api`;
@@ -97,8 +116,29 @@ try {
   await report('Один товар с полными данными', [ids[0]]);
   const cached = await report('Повтор того же запроса (ожидается кэш)', [ids[0]]);
   assert.equal(cached.cached, true);
+  // реальный товар из data/real-case с настоящими курсами ЦБ РФ и непроверенными ценами конкурентов
+  const sync = await call('POST', '/market/fx/sync');
+  console.log(sync.status === 200 ? `Курсы ЦБ РФ на ${sync.json.date}` : 'Курсы ЦБ РФ недоступны: используется введённый вручную тестовый курс');
+  for (const [url, file] of [['/products/import', 'products.csv'], ['/market/price-list', 'price-list.csv'], ['/market/price-list', 'competitors.csv']]) {
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(path.resolve(here, '../data/real-case', file))]), file);
+    const r = await fetch(base + url, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf }, body: form });
+    assert.equal(r.status, 200, `${file}: ${r.status}`);
+  }
+  const ender = (await call('GET', '/products?q=REAL-ENDER')).json.items[0];
+  const enderRun = await report('Реальный товар (Ender-3 V3 SE, расходы неизвестны)', [ender.id]);
+  assert.notEqual(enderRun.result.items[0].verdict, 'TEST_SMALL_BATCH', 'по неоценимому товару нельзя рекомендовать закупку');
+  assert.equal(enderRun.result.items[0].confidence, 'low');
+
   const runs = await call('GET', '/ai/runs');
-  assert.equal(runs.json.length, 2);
+  assert.equal(runs.json.length, 3);
+  const details = [];
+  for (const r of runs.json) details.push((await call('GET', `/ai/runs/${r.id}`)).json);
+  fs.writeFileSync(path.resolve(here, '../openai-smoke-report.json'), JSON.stringify(details, null, 2));
+  console.log('Полные результаты (без ключа) записаны в openai-smoke-report.json');
+  const flagged = details.flatMap((d) => d.result?.unverifiedNumbers ?? []);
+  console.log(`Числа вне фактов в ответах модели: ${flagged.length ? flagged.join(', ') : 'нет'}`);
+  console.log(`Суммарная стоимость по тарифам окружения: ${details.every((d) => d.costUsd === null) ? 'тарифы не заданы' : details.reduce((s, d) => s + Number(d.costUsd ?? 0), 0).toFixed(6) + ' USD'}`);
   const real = !process.env.OPENAI_BASE_URL || new URL(process.env.OPENAI_BASE_URL).hostname === 'api.openai.com';
   console.log(
     real
@@ -107,4 +147,5 @@ try {
   );
 } finally {
   child.kill();
+  if (embedded) await embedded.stop();
 }
