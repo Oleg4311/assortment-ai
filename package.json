@@ -26,5 +26,16 @@
     "snapshot:demo": "node scripts/snapshot-demo.mjs",
     "bench": "node scripts/bench.mjs",
     "db:migrate": "node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate deploy --schema apps/api/prisma/schema.prisma"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.2",
+      "deepmerge-ts": "^8.0.0"
+    },
+    "test-exclude": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    },
+    "glob": "^14.0.7"
   }
 }
