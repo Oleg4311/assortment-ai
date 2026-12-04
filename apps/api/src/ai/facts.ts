@@ -64,12 +64,15 @@ export function buildAiInput(contexts: ProductContext[]): AiInput {
     facts[k('category')] = p.category;
     if (p.isDemo) facts[k('isDemo')] = 'true: демонстрационные данные, не реальные цены';
     put('sellPrice', e.sellPrice, ' RUB');
+    // при неизвестных расходах это не точные значения, а границы — модель должна видеть это в самом факте
+    const lower = e.approximate ? ' (нижняя граница: часть расходов неизвестна)' : '';
+    const upper = e.approximate ? ' (верхняя граница: часть расходов неизвестна)' : '';
     put('purchaseCostRub', e.purchaseCostRub, ' RUB');
-    put('landedCost', e.landedCost, ' RUB');
-    put('totalUnitCost', e.totalUnitCost, ' RUB');
-    put('contributionPerUnit', e.contributionPerUnit, ' RUB');
-    put('marginPct', e.marginPct, ' %');
-    put('breakEvenPrice', e.breakEvenPrice, ' RUB');
+    put('landedCost', e.landedCost, ` RUB${lower}`);
+    put('totalUnitCost', e.totalUnitCost, ` RUB${lower}`);
+    put('contributionPerUnit', e.contributionPerUnit, ` RUB${upper}`);
+    put('marginPct', e.marginPct, ` %${upper}`);
+    put('breakEvenPrice', e.breakEvenPrice, ` RUB${lower}`);
     if (c.fx) facts[k('fxRate')] = `${c.fx.rate} RUB за 1 ${c.fx.currency} на ${c.fx.rateDate} (${c.fx.source})`;
     put('logisticsCost', e.logistics, ' RUB');
     put('commissionPct', p.commissionPct, ' %');

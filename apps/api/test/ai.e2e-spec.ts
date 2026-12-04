@@ -40,7 +40,7 @@ beforeEach(async () => {
 describe('AI-анализ (API, фейковый OpenAI)', () => {
   it('статус показывает, что ключ задан, но не раскрывает его', async () => {
     const res = await api().get('/api/ai/status').expect(200);
-    expect(res.body).toMatchObject({ configured: true, model: 'fake-model', promptVersion: 'v2', costTrackingEnabled: true });
+    expect(res.body).toMatchObject({ configured: true, model: 'fake-model', promptVersion: 'v3', costTrackingEnabled: true });
     expect(JSON.stringify(res.body)).not.toContain('test-key');
   });
 
@@ -49,7 +49,7 @@ describe('AI-анализ (API, фейковый OpenAI)', () => {
     expect(res.body.cached).toBe(false);
     expect(res.body.status).toBe('SUCCESS');
     expect(res.body.result.items[0]).toMatchObject({ productId: ids[0], verdict: 'TEST_SMALL_BATCH' });
-    expect(res.body).toMatchObject({ promptVersion: 'v2', calcVersion: '2.0.0', model: 'fake-model-1', promptTokens: 1000, completionTokens: 200, attempts: 1 });
+    expect(res.body).toMatchObject({ promptVersion: 'v3', calcVersion: '2.0.0', model: 'fake-model-1', promptTokens: 1000, completionTokens: 200, attempts: 1 });
     expect(res.body.costUsd).toBe('0.0014'); // 1000*1/1e6 + 200*2/1e6 (Decimal без хвостовых нулей)
     expect(res.body.durationMs).toBeGreaterThanOrEqual(0);
     expect(res.body.sources.some((s: { type: string }) => s.type === 'calculation')).toBe(true);

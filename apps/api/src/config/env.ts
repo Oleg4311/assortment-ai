@@ -14,6 +14,14 @@ const schema = z.object({
   OPENAI_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   /** По документации OpenAI (проверено 2026-12-03) gpt-4o-mini объявлен устаревшим, рекомендованная замена — gpt-6-luna */
   OPENAI_MODEL: z.string().default('gpt-6-luna'),
+  /** json_schema — Structured Outputs (strict); json_object — для совместимых эндпойнтов без него */
+  AI_RESPONSE_FORMAT: z.enum(['json_schema', 'json_object']).default('json_schema'),
+  /** reasoning_effort; пусто — для моделей gpt-6* отправляется low, для остальных не отправляется; omit — не отправлять */
+  AI_REASONING_EFFORT: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim() : undefined))
+    .pipe(z.enum(['none', 'low', 'medium', 'high', 'xhigh', 'max', 'omit']).optional()),
   /** Передаётся в запрос только если задана: не все модели принимают temperature */
   AI_TEMPERATURE: z
     .string()
@@ -28,7 +36,7 @@ const schema = z.object({
   /** Максимальный размер пользовательского сообщения (символов) — защита от раздутого запроса */
   AI_MAX_INPUT_CHARS: z.coerce.number().int().min(1000).default(60000),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
-  /** Максимум обращений к модели за 24 часа (кэшированные ответы не считаются) — защита бюджета */
+  /** Лимит фактических обращений к провайдеру за 24 часа (с повторами; кэш не считается). Новый анализ не начинается, когда лимит выбран */
   AI_DAILY_RUN_LIMIT: z.coerce.number().int().positive().default(100),
   AI_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(5),
   /** Тарифы модели, USD за 1 млн токенов. Не заданы — стоимость показывается как «неизвестна». */
