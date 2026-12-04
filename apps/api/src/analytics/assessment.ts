@@ -91,7 +91,15 @@ export interface AssessmentInput {
   now?: Date;
 }
 
-const money = (v: Decimal.Value) => `${new Decimal(v).toDecimalPlaces(2).toFixed(2)} ₽`;
+/** «18901.9» → «18 901,90» (русская запись для текстов вывода) */
+function ru(v: Decimal.Value, places?: number): string {
+  const text = places === undefined ? new Decimal(v).toString() : new Decimal(v).toFixed(places);
+  const [int, frac] = text.split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return frac ? `${grouped},${frac}` : grouped;
+}
+const money = (v: Decimal.Value) => `${ru(v, 2)} ₽`;
+const percent = (v: string | null) => (v === null ? 'неизвестно' : `${ru(v, 2)} %`);
 
 /** Медиана последних НЕпроверенных предложений конкурентов — только ориентир, в вывод о конкурентоспособности не входит */
 function unverifiedMarket(observations: ObservationLike[], fx: AssessmentInput['fx'], currency: string) {
@@ -120,7 +128,7 @@ export function assessProduct(input: AssessmentInput): Assessment {
   const supplier = input.observations
     .filter((o) => o.kind === 'SUPPLIER_PRICE' && o.currency === input.currency && new Decimal(o.price).eq(input.purchasePrice))
     .sort((a, b) => Number(b.verified) - Number(a.verified) || b.observedAt.localeCompare(a.observedAt))[0];
-  const purchase = `${input.purchasePrice} ${input.currency}`;
+  const purchase = `${ru(input.purchasePrice)} ${input.currency}`;
   if (supplier) {
     add('purchasePrice', 'Закупочная цена', purchase, supplier.verified ? 'fact' : 'estimate', supplier.verified ? `подтверждена вами: ${supplier.sourceName}, ${supplier.observedAt}` : `совпадает с непроверенной записью: ${supplier.sourceName}, ${supplier.observedAt}`);
     sources.push({ label: supplier.sourceName, url: supplier.sourceUrl, date: supplier.observedAt, verified: supplier.verified });
@@ -133,7 +141,7 @@ export function assessProduct(input: AssessmentInput): Assessment {
   if (input.currency !== 'RUB') {
     if (input.fx) {
       const official = !input.fx.source.startsWith('Ручной');
-      add('fxRate', `Курс ${input.currency}`, `${input.fx.rate} ₽ на ${input.fx.rateDate}`, official ? 'fact' : 'estimate', input.fx.source);
+      add('fxRate', `Курс ${input.currency}`, `${ru(input.fx.rate)} ₽ на ${input.fx.rateDate}`, official ? 'fact' : 'estimate', input.fx.source);
       if (input.fx.sourceUrl) sources.push({ label: input.fx.source, url: input.fx.sourceUrl, date: input.fx.rateDate, verified: official });
     } else {
       add('fxRate', `Курс ${input.currency}`, 'нет', 'unknown');
@@ -144,7 +152,7 @@ export function assessProduct(input: AssessmentInput): Assessment {
   // --- расходы ---
   const known = (Object.keys(input.costs) as CostField[]).filter((k) => input.costs[k] !== null);
   if (known.length) {
-    add('knownCosts', 'Заданные расходы', known.map((k) => `${COST_FIELD_LABEL[k]} ${input.costs[k]}${k.endsWith('Pct') ? ' %' : ' ₽'}`).join(', '), 'estimate', 'допущения, внесённые владельцем');
+    add('knownCosts', 'Заданные расходы', known.map((k) => `${COST_FIELD_LABEL[k]} ${ru(input.costs[k]!)}${k.endsWith('Pct') ? ' %' : ' ₽'}`).join(', '), 'estimate', 'допущения, внесённые владельцем');
   }
   if (e.unknownCosts.length) {
     add('unknownCosts', 'Неизвестные расходы', e.unknownCosts.map((k) => COST_FIELD_LABEL[k]).join(', '), 'unknown', 'не приравнены к нулю: итог — граница');
@@ -155,7 +163,7 @@ export function assessProduct(input: AssessmentInput): Assessment {
   add('breakEven', 'Цена безубыточности', e.breakEvenPrice ? `${e.approximate ? '≥ ' : ''}${money(e.breakEvenPrice)}` : 'неизвестно', e.breakEvenPrice ? boundKind : 'unknown');
   add('plannedPrice', 'Ваша цена продажи', input.sellPrice ? money(input.sellPrice) : 'не задана', input.sellPrice ? 'estimate' : 'unknown', input.sellPrice ? 'план, а не результат продаж' : undefined);
   if (input.sellPrice) {
-    add('margin', 'Маржинальность при вашей цене', e.marginPct ? `${e.approximate ? '≤ ' : ''}${e.marginPct} %` : 'неизвестно', e.marginPct ? boundKind : 'unknown');
+    add('margin', 'Маржинальность при вашей цене', e.marginPct ? `${e.approximate ? '≤ ' : ''}${percent(e.marginPct)}` : 'неизвестно', e.marginPct ? boundKind : 'unknown');
   }
 
   // --- рынок ---
@@ -177,7 +185,7 @@ export function assessProduct(input: AssessmentInput): Assessment {
   else if (!marketFresh) nextSteps.push('Обновить цены конкурентов');
   if (input.priceChanges.length) {
     const p = input.priceChanges[0];
-    add('priceChange', 'Последнее изменение цены', `${p.sourceName}: ${p.from.price} → ${p.to.price} ${p.currency} (${p.to.observedAt})`, 'calc');
+    add('priceChange', 'Последнее изменение цены', `${p.sourceName}: ${ru(p.from.price)} → ${ru(p.to.price)} ${p.currency} (${p.to.observedAt})`, 'calc');
   }
 
   // --- что будет при продаже по рынку ---
@@ -198,7 +206,7 @@ export function assessProduct(input: AssessmentInput): Assessment {
       add(
         'atMarket',
         `Если продавать по медиане ${basis === 'verified' ? 'проверенных' : 'непроверенных'} цен`,
-        `маржинальный доход ${at.approximate ? '≤ ' : ''}${money(at.contributionPerUnit)} (${at.approximate ? '≤ ' : ''}${at.marginPct} %)`,
+        `маржинальный доход ${at.approximate ? '≤ ' : ''}${money(at.contributionPerUnit)} (${at.approximate ? '≤ ' : ''}${percent(at.marginPct)})`,
         kind,
         at.approximate ? 'это весь запас, из которого ещё нужно покрыть неизвестные расходы' : undefined,
       );
@@ -216,27 +224,27 @@ export function assessProduct(input: AssessmentInput): Assessment {
     const judged = input.sellPrice ? { margin: e.marginPct, label: 'при вашей цене' } : { margin: atMarketPrice?.marginPct ?? null, label: 'при цене по медиане проверенных предложений' };
     const bound = e.approximate ? 'не более ' : '';
     if (judged.margin !== null && new Decimal(judged.margin).lt(0)) {
-      return { verdict: 'NOT_PROFITABLE', reason: `Маржинальность ${judged.label} отрицательная (${bound}${judged.margin} %)${e.approximate ? ' даже без учёта неизвестных расходов' : ''}.` };
+      return { verdict: 'NOT_PROFITABLE', reason: `Маржинальность ${judged.label} отрицательная (${bound}${percent(judged.margin)})${e.approximate ? ' даже без учёта неизвестных расходов' : ''}.` };
     }
     if (c.max && e.breakEvenPrice && new Decimal(e.breakEvenPrice).gt(c.max)) {
       return { verdict: 'NOT_COMPETITIVE', reason: `Цена безубыточности ${e.approximate ? 'не ниже ' : ''}${money(e.breakEvenPrice)} выше всех проверенных предложений (максимум ${money(c.max)}).` };
     }
     if (judged.margin !== null && new Decimal(judged.margin).lt(MIN_MARGIN_PCT)) {
-      return { verdict: 'LOW_PROMISE', reason: `Маржинальность ${judged.label} ${bound}${judged.margin} % — ниже порога ${MIN_MARGIN_PCT} %.` };
+      return { verdict: 'LOW_PROMISE', reason: `Маржинальность ${judged.label} ${bound}${percent(judged.margin)} — ниже порога ${MIN_MARGIN_PCT} %.` };
     }
     if (e.approximate) {
-      return { verdict: 'NEEDS_DATA', reason: `Неизвестны расходы (${e.unknownCosts.map((k) => COST_FIELD_LABEL[k]).join(', ')}): маржинальность ${judged.label} не более ${judged.margin} %, подтвердить перспективность нельзя.` };
+      return { verdict: 'NEEDS_DATA', reason: `Неизвестны расходы (${e.unknownCosts.map((k) => COST_FIELD_LABEL[k]).join(', ')}): маржинальность ${judged.label} не более ${percent(judged.margin)}, подтвердить перспективность нельзя.` };
     }
     if (c.offers.length < MIN_VERIFIED_OFFERS || !marketFresh) {
-      return { verdict: 'NEEDS_DATA', reason: `Экономика посчитана (${judged.margin} % ${judged.label}), но рынок подтверждён недостаточно: свежих проверенных предложений меньше ${MIN_VERIFIED_OFFERS}.` };
+      return { verdict: 'NEEDS_DATA', reason: `Экономика посчитана (${percent(judged.margin)} ${judged.label}), но рынок подтверждён недостаточно: свежих проверенных предложений меньше ${MIN_VERIFIED_OFFERS}.` };
     }
     if (input.sellPrice && c.ownVsMedianPct !== null && new Decimal(c.ownVsMedianPct).gt(ABOVE_MARKET_PCT)) {
-      return { verdict: 'REVIEW_PRICE', reason: `Ваша цена выше медианы проверенных предложений на ${c.ownVsMedianPct} % (порог ${ABOVE_MARKET_PCT} %).` };
+      return { verdict: 'REVIEW_PRICE', reason: `Ваша цена выше медианы проверенных предложений на ${percent(c.ownVsMedianPct)} (порог ${ABOVE_MARKET_PCT} %).` };
     }
     if (judged.margin !== null && new Decimal(judged.margin).gte(TARGET_MARGIN_PCT)) {
-      return { verdict: 'CANDIDATE', reason: `Маржинальность ${judged.margin} % ${judged.label} не ниже цели ${TARGET_MARGIN_PCT} %, расходы известны, цена в рынке. Спрос не проверен — начинать с небольшой партии.` };
+      return { verdict: 'CANDIDATE', reason: `Маржинальность ${percent(judged.margin)} ${judged.label} не ниже цели ${TARGET_MARGIN_PCT} %, расходы известны, цена в рынке. Спрос не проверен — начинать с небольшой партии.` };
     }
-    return { verdict: 'MARGINAL', reason: `Маржинальность ${judged.margin} % ${judged.label}: между ${MIN_MARGIN_PCT} % и ${TARGET_MARGIN_PCT} %.` };
+    return { verdict: 'MARGINAL', reason: `Маржинальность ${percent(judged.margin)} ${judged.label}: между ${MIN_MARGIN_PCT} % и ${TARGET_MARGIN_PCT} %.` };
   };
   const { verdict, reason } = decide();
 

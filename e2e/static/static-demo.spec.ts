@@ -28,6 +28,7 @@ test('статическая демонстрация: дашборд, ката�
   await page.getByLabel('Поиск').fill('Starter');
   await page.getByRole('link', { name: /Starter 220/ }).click();
   await expect(page.getByRole('heading', { name: /Starter 220/ })).toBeVisible();
+  await expect(page.getByTestId('assessment-verdict')).not.toBeEmpty();
   await page.getByLabel('Количество', { exact: true }).fill('10');
   await expect(page.getByTestId('scenario')).toContainText('Выручка');
   await expect(page.getByTestId('scenario')).toContainText(/380\s?000,00 ₽/); // 38 000 × 10
