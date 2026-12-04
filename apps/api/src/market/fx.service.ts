@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
-import { isRealIsoDate } from '../common/dates';
+import { isRealIsoDate, moscowToday } from '../common/dates';
 import { AppError } from '../common/errors';
 import { CURRENCIES, decimalInput, parseWith } from '../common/zod';
 import { ENV, type Env } from '../config/env';
@@ -38,8 +38,11 @@ export class FxService {
   /** Самый свежий курс по каждой валюте (по дате курса, затем по времени загрузки) */
   async latestRates(): Promise<Map<string, FxInfo>> {
     const rows = await this.prisma.fxRate.findMany({ orderBy: [{ rateDate: 'desc' }, { fetchedAt: 'desc' }] });
+    // действующий курс: самый свежий с датой не позже сегодняшней; будущий — только если другого нет
+    const today = moscowToday();
+    const effective = [...rows.filter((r) => r.rateDate.toISOString().slice(0, 10) <= today), ...rows.filter((r) => r.rateDate.toISOString().slice(0, 10) > today).reverse()];
     const map = new Map<string, FxInfo>();
-    for (const r of rows) {
+    for (const r of effective) {
       if (map.has(r.currency)) continue;
       map.set(r.currency, {
         currency: r.currency,
@@ -77,13 +80,19 @@ export class FxService {
     return new TextDecoder(encoding).decode(await res.arrayBuffer());
   }
 
+  /** Адрес cbr.ru с явной датой: без неё сервис отдаёт последний объявленный курс, часто уже завтрашний */
+  private cbrUrlForToday(): string {
+    const [y, m, d] = moscowToday().split('-');
+    return `${this.env.CBR_URL}${this.env.CBR_URL.includes('?') ? '&' : '?'}date_req=${d}/${m}/${y}`;
+  }
+
   /** Загрузка официальных курсов ЦБ РФ: основной источник — cbr.ru, резервный — публичное JSON-зеркало */
   async syncFromCbr(): Promise<{ source: string; sourceUrl: string; date: string; rates: Record<string, string> }> {
     const attempts: Array<{ name: string; url: string; run: () => Promise<ParsedRates> }> = [
       {
         name: 'ЦБ РФ (cbr.ru)',
-        url: this.env.CBR_URL,
-        run: async () => parseCbrXml(await this.fetchText(this.env.CBR_URL, 'windows-1251'), FOREIGN),
+        url: this.cbrUrlForToday(),
+        run: async () => parseCbrXml(await this.fetchText(this.cbrUrlForToday(), 'windows-1251'), FOREIGN),
       },
       {
         name: 'ЦБ РФ (зеркало cbr-xml-daily.ru)',
@@ -124,11 +133,11 @@ export class FxService {
 
   async setManual(body: unknown): Promise<FxInfo> {
     const data = parseWith(manualFxSchema, body);
-    const date = data.rateDate ?? new Date().toISOString().slice(0, 10);
+    const date = data.rateDate ?? moscowToday();
     if (!isRealIsoDate(date)) {
       throw new AppError(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Такой даты нет в календаре');
     }
-    if (date > new Date().toISOString().slice(0, 10)) {
+    if (date > moscowToday()) {
       throw new AppError(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Дата курса не может быть в будущем');
     }
     const rateDate = new Date(`${date}T00:00:00.000Z`);

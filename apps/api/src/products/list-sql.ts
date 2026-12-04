@@ -6,6 +6,7 @@
  * помечается приблизительным уже в коде). Согласованность порядка проверяется интеграционным тестом.
  */
 import { Prisma } from '@prisma/client';
+import { moscowToday } from '../common/dates';
 import type { ListQuery } from './product.schema';
 
 export function searchTextOf(p: { name: string; sku: string; brand: string; model: string }): string {
@@ -39,8 +40,11 @@ const ORDER_EXPR: Record<ListQuery['sort'], Prisma.Sql> = {
   contributionPerUnit: CONTRIBUTION,
 };
 
-export const FX_CTE = Prisma.sql`WITH fx AS (
-  SELECT DISTINCT ON ("currency") "currency", "rate" FROM "FxRate" ORDER BY "currency", "rateDate" DESC, "fetchedAt" DESC
+/** Действующий курс по каждой валюте — та же логика выбора, что и в FxService.latestRates */
+export const fxCte = (today: string = moscowToday()) => Prisma.sql`WITH fx AS (
+  SELECT DISTINCT ON ("currency") "currency", "rate" FROM "FxRate"
+  ORDER BY "currency", ("rateDate" > ${today}::date) ASC,
+    CASE WHEN "rateDate" <= ${today}::date THEN "rateDate" END DESC, "rateDate" ASC, "fetchedAt" DESC
 )`;
 
 function whereSql(q: ListQuery): Prisma.Sql {
@@ -56,7 +60,7 @@ function whereSql(q: ListQuery): Prisma.Sql {
 export function pageIdsQuery(q: ListQuery): Prisma.Sql {
   const dir = q.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
   // неизвестные значения всегда в конце, независимо от направления
-  return Prisma.sql`${FX_CTE}
+  return Prisma.sql`${fxCte()}
     SELECT p."id" FROM "Product" p LEFT JOIN fx ON fx."currency" = p."currency"
     ${whereSql(q)}
     ORDER BY ${ORDER_EXPR[q.sort]} ${dir} NULLS LAST, p."id" ASC
