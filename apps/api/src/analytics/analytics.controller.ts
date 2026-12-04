@@ -1,4 +1,5 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import { ParseIdPipe } from '../common/id.pipe';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AnalyticsService } from './analytics.service';
 
@@ -11,6 +12,18 @@ export class AnalyticsController {
   @ApiOperation({ summary: 'Сводная статистика и товары, требующие внимания' })
   dashboard() {
     return this.analytics.dashboard();
+  }
+
+  @Get('assessments')
+  @ApiOperation({ summary: 'Оценка перспективности по правилам для ассортимента (?ids= — подмножество)' })
+  assessments(@Query('ids') ids?: string) {
+    return this.analytics.assessments(ids);
+  }
+
+  @Get('assessments/:id')
+  @ApiOperation({ summary: 'Объяснимая оценка товара: вывод, факторы с видом достоверности, источники, следующие шаги' })
+  assessment(@Param('id', ParseIdPipe) id: number) {
+    return this.analytics.assessment(id);
   }
 
   @Get('compare')

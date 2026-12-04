@@ -57,7 +57,7 @@ export function toLike(o: MarketObservation): ObservationLike {
 }
 
 export function serializeObservation(o: MarketObservation) {
-  return { ...toLike(o), origin: o.origin, rawValue: o.rawValue, note: o.note, createdAt: o.createdAt.toISOString() };
+  return { ...toLike(o), verifiedAt: o.verifiedAt?.toISOString() ?? null, origin: o.origin, rawValue: o.rawValue, note: o.note, createdAt: o.createdAt.toISOString() };
 }
 
 export interface PriceListRowReport {
@@ -98,10 +98,21 @@ export class ObservationsService {
         rawValue: neutralizeFormula(data.rawValue ?? data.price).value,
         observedAt: new Date(`${data.observedAt}T00:00:00.000Z`),
         verified: data.verified,
+        verifiedAt: data.verified ? new Date() : null,
         note: data.note ? neutralizeFormula(data.note).value : null,
         origin: 'MANUAL',
       },
     });
+    return serializeObservation(row);
+  }
+
+  /** Отметка пользователя «открыл ссылку и проверил цену» (или её снятие) */
+  async setVerified(productId: number, id: number, body: unknown) {
+    const { verified } = parseWith(z.object({ verified: z.boolean() }), body);
+    const found = await this.prisma.marketObservation.findFirst({ where: { id, productId } });
+    if (!found) throw notFound('Наблюдение');
+    if (found.origin === 'DEMO') throw badRequest('DEMO_OBSERVATION', 'Демонстрационную запись нельзя отметить как проверенную');
+    const row = await this.prisma.marketObservation.update({ where: { id }, data: { verified, verifiedAt: verified ? new Date() : null } });
     return serializeObservation(row);
   }
 
@@ -200,12 +211,15 @@ export class ObservationsService {
       if (!isRealIsoDate(date)) return void errors.push({ row, sku, message: 'observed_at: нужна настоящая дата в формате ГГГГ-ММ-ДД' });
       if (date < EARLIEST_DATE) return void errors.push({ row, sku, message: `observed_at раньше ${EARLIEST_DATE}` });
       if (date > today()) return void errors.push({ row, sku, message: 'observed_at в будущем' });
+      const rawKind = (r.kind ?? '').trim().toLowerCase();
+      if (rawKind && !['supplier', 'competitor'].includes(rawKind)) return void errors.push({ row, sku, message: 'kind: supplier или competitor' });
+      const kind = rawKind === 'competitor' ? ('COMPETITOR_PRICE' as const) : ('SUPPLIER_PRICE' as const);
       const supplier = (r.supplier ?? '').trim();
       const label = supplier ? neutralizeFormula(supplier).value : sourceLabel;
       const note = (r.note ?? '').trim();
       toCreate.push({
         productId,
-        kind: 'SUPPLIER_PRICE',
+        kind,
         sourceName: label,
         sourceUrl: url,
         price,
@@ -220,10 +234,10 @@ export class ObservationsService {
 
     // защита от дубликатов: внутри файла и относительно уже сохранённых наблюдений (повторная загрузка того же файла безопасна)
     const key = (o: Prisma.MarketObservationCreateManyInput) =>
-      [o.productId, o.sourceName, o.sourceUrl, (o.observedAt as Date).toISOString().slice(0, 10), o.currency, new Decimal(o.price as string).toFixed(4)].join('|');
+      [o.kind, o.productId, o.sourceName, o.sourceUrl, (o.observedAt as Date).toISOString().slice(0, 10), o.currency, new Decimal(o.price as string).toFixed(4)].join('|');
     const existing = await this.prisma.marketObservation.findMany({
-      where: { productId: { in: [...new Set(toCreate.map((o) => o.productId))] }, kind: 'SUPPLIER_PRICE' },
-      select: { productId: true, sourceName: true, sourceUrl: true, observedAt: true, currency: true, price: true },
+      where: { productId: { in: [...new Set(toCreate.map((o) => o.productId))] } },
+      select: { kind: true, productId: true, sourceName: true, sourceUrl: true, observedAt: true, currency: true, price: true },
     });
     const seen = new Set(existing.map((o) => key({ ...o, price: o.price.toString() } as Prisma.MarketObservationCreateManyInput)));
     const fresh: Prisma.MarketObservationCreateManyInput[] = [];
