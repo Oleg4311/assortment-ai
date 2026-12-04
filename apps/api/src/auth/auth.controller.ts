@@ -52,7 +52,7 @@ export class AuthController {
     if (this.env.APP_MODE === 'demo') throw new AppError(HttpStatus.FORBIDDEN, 'DEMO_READ_ONLY', 'В демонстрационном режиме вход отключён');
     if (!isTrustedOrigin(req, this.corsOrigins)) throw new AppError(HttpStatus.FORBIDDEN, 'CSRF_ORIGIN', 'Недопустимый источник запроса');
     const data = parseWith(loginSchema, body);
-    const { token, csrfToken } = await this.auth.login(data.username, data.password);
+    const { token, csrfToken } = await this.auth.login(data.username, data.password, req.ip ?? 'unknown');
     res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'strict',
