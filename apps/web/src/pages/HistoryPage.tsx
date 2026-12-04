@@ -3,9 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import { AiResultView } from '../components/AiResult';
 import { Badge, Card, CardHeader, EmptyState, ErrorState, Select, Spinner, cx } from '../components/ui';
 import { api } from '../lib/api';
-import { CONFIDENCE_LABEL, VERDICT_LABEL, dateTime, durationMs, pct, rub } from '../lib/format';
+import { CONFIDENCE_LABEL, VERDICT_LABEL, bound, dateTime, durationMs, pct, rub } from '../lib/format';
 import { useAiRuns } from '../lib/queries';
 import type { AiRun } from '../lib/types';
+
+/** Значение факта вида «16.67 %» или «32.40 % (верхняя граница: …)» → форматированный процент */
+function factPct(fact: string | null | undefined): string {
+  const value = fact?.match(/^-?[0-9.]+/)?.[0] ?? null;
+  return bound('≤', value, pct(value), Boolean(fact?.includes('граница')));
+}
 
 export function HistoryPage() {
   const [params, setParams] = useSearchParams();
@@ -96,8 +102,8 @@ export function HistoryPage() {
                             {changed(b.sellPrice, prev?.sellPrice) && prev && <span className="ml-1 text-xs text-muted">← {rub(prev.sellPrice?.replace(' RUB', '') ?? null)}</span>}
                           </td>
                           <td className="num px-4 py-2 text-right">
-                            {pct(b.marginPct?.replace(' %', '') ?? null)}
-                            {changed(b.marginPct, prev?.marginPct) && prev && <span className="ml-1 text-xs text-muted">← {pct(prev.marginPct?.replace(' %', '') ?? null)}</span>}
+                            {factPct(b.marginPct)}
+                            {changed(b.marginPct, prev?.marginPct) && prev && <span className="ml-1 text-xs text-muted">← {factPct(prev.marginPct)}</span>}
                           </td>
                         </tr>
                       );

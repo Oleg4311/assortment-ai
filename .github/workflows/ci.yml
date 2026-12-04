@@ -120,7 +120,8 @@ jobs:
           docker run -d --name fsdb --network fs -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=app postgres:16-alpine
           docker build -f Dockerfile.fullstack -t assortment-fullstack .
           for i in $(seq 1 30); do docker exec fsdb pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
-          docker run -d --name fsapp --network fs -p 8099:3000 -e DATABASE_URL=postgresql://postgres:pw@fsdb:5432/app -e APP_MODE=demo -e AUTO_SEED_DEMO=true assortment-fullstack
+          # как на Render: порт задаётся переменной PORT (по умолчанию 10000)
+          docker run -d --name fsapp --network fs -p 8099:10000 -e PORT=10000 -e DATABASE_URL=postgresql://postgres:pw@fsdb:5432/app -e APP_MODE=demo -e AUTO_SEED_DEMO=true assortment-fullstack
           for i in $(seq 1 60); do curl -sf http://localhost:8099/api/health && break; sleep 2; done
           curl -sf http://localhost:8099/api/auth/me | grep '"mode":"demo"'
           curl -sf http://localhost:8099/catalog | grep 'id="root"'

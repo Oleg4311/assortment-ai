@@ -4,7 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { FlagBadges, ProductLink } from '../components/shared';
 import { Card, CardHeader, DemoBadge, EmptyState, ErrorState, Spinner } from '../components/ui';
 import { api } from '../lib/api';
-import { CATEGORY_LABEL, money, pct, rub, signedPct, UNKNOWN } from '../lib/format';
+import { CATEGORY_LABEL, bound, money, pct, rub, signedPct, UNKNOWN } from '../lib/format';
 import { useCompare } from '../lib/queries';
 import type { Paged, ProductListItem } from '../lib/types';
 
@@ -38,11 +38,11 @@ export function ComparePage() {
         ['Поставщик', (c) => c.product.supplier?.name ?? UNKNOWN],
         ['Закупка', (c) => money(c.product.purchasePrice, c.product.currency)],
         ['Закупка в рублях', (c) => rub(c.economics.purchaseCostRub)],
-        ['Себестоимость поступления', (c) => rub(c.economics.landedCost)],
+        ['Себестоимость поступления', (c) => bound('≥', c.economics.landedCost, rub(c.economics.landedCost), c.economics.approximate)],
         ['Цена продажи', (c) => rub(c.economics.sellPrice)],
-        ['Марж. доход / ед.', (c) => rub(c.economics.contributionPerUnit)],
-        ['Маржинальность', (c) => pct(c.economics.marginPct)],
-        ['Цена безубыточности', (c) => rub(c.economics.breakEvenPrice)],
+        ['Марж. доход / ед.', (c) => bound('≤', c.economics.contributionPerUnit, rub(c.economics.contributionPerUnit), c.economics.approximate)],
+        ['Маржинальность', (c) => bound('≤', c.economics.marginPct, pct(c.economics.marginPct), c.economics.approximate)],
+        ['Цена безубыточности', (c) => bound('≥', c.economics.breakEvenPrice, rub(c.economics.breakEvenPrice), c.economics.approximate)],
         ['Конкуренты: медиана', (c) => rub(c.competitors.median)],
         ['Наша цена к медиане', (c) => signedPct(c.competitors.ownVsMedianPct)],
         ['Подтверждённых предложений', (c) => c.competitors.offers.length],

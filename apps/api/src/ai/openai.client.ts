@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../common/errors';
 import { ENV, type Env } from '../config/env';
+import { OUTPUT_JSON_SCHEMA } from './output';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -12,6 +13,8 @@ export interface ChatResult {
   promptTokens: number | null;
   completionTokens: number | null;
   model: string;
+  finishReason: string | null;
+  refusal: string | null;
   attempts: number;
 }
 
@@ -45,7 +48,9 @@ export class OpenAiClient {
     }
     const max = this.env.AI_MAX_RETRIES;
     let lastError: AppError | null = null;
+    let made = 0;
     for (let attempt = 0; attempt <= max; attempt++) {
+      made = attempt + 1;
       try {
         return { ...(await this.once(messages)), attempts: attempt + 1 };
       } catch (e) {
@@ -57,7 +62,20 @@ export class OpenAiClient {
         await sleep(wait);
       }
     }
-    throw lastError!;
+    // число фактических обращений нужно для истории и суточного лимита расходов
+    throw Object.assign(lastError!, { attempts: made });
+  }
+
+  private get reasoningEffort(): string | undefined {
+    const v = this.env.AI_REASONING_EFFORT;
+    if (v === 'omit') return undefined;
+    return v ?? (this.env.OPENAI_MODEL.startsWith('gpt-6') ? 'low' : undefined);
+  }
+
+  private responseFormat() {
+    return this.env.AI_RESPONSE_FORMAT === 'json_object'
+      ? { type: 'json_object' }
+      : { type: 'json_schema', json_schema: { name: 'procurement_analysis', strict: true, schema: OUTPUT_JSON_SCHEMA } };
   }
 
   private async once(messages: ChatMessage[]): Promise<Omit<ChatResult, 'attempts'>> {
@@ -71,7 +89,8 @@ export class OpenAiClient {
           messages,
           ...(this.env.AI_TEMPERATURE === undefined ? {} : { temperature: this.env.AI_TEMPERATURE }),
           max_completion_tokens: this.env.AI_MAX_OUTPUT_TOKENS,
-          response_format: { type: 'json_object' },
+          response_format: this.responseFormat(),
+          ...(this.reasoningEffort ? { reasoning_effort: this.reasoningEffort } : {}),
         }),
         signal: AbortSignal.timeout(this.env.AI_TIMEOUT_MS),
       });
@@ -96,16 +115,22 @@ export class OpenAiClient {
     }
     const json = (await res.json().catch(() => null)) as {
       model?: string;
-      choices?: Array<{ message?: { content?: string | null } }>;
+      choices?: Array<{ finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number };
     } | null;
-    const content = json?.choices?.[0]?.message?.content;
-    if (!content) throw new UpstreamError('пустой ответ модели', 'AI_UPSTREAM', HttpStatus.BAD_GATEWAY, true);
+    const choice = json?.choices?.[0];
+    const content = choice?.message?.content ?? '';
+    const finishReason = choice?.finish_reason ?? null;
+    const refusal = choice?.message?.refusal ?? null;
+    // отказ и обрезка по лимиту возвращаются вызывающему: токены уже потрачены и должны попасть в историю
+    if (!content && !refusal && finishReason !== 'length') throw new UpstreamError('пустой ответ модели', 'AI_UPSTREAM', HttpStatus.BAD_GATEWAY, true);
     return {
       content,
       promptTokens: json?.usage?.prompt_tokens ?? null,
       completionTokens: json?.usage?.completion_tokens ?? null,
       model: json?.model ?? this.env.OPENAI_MODEL,
+      finishReason,
+      refusal,
     };
   }
 }

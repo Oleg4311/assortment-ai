@@ -170,10 +170,10 @@ export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
   );
 }
 
-export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone }) {
+export function Stat({ label, value, hint, tone, testId }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; testId?: string }) {
   const color = tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : tone === 'muted' ? 'text-muted' : '';
   return (
-    <Card className="p-4">
+    <Card className="p-4" data-testid={testId}>
       <p className="text-xs font-medium text-muted">{label}</p>
       <p className={cx('num mt-1 text-xl font-semibold', color)}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}

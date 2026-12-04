@@ -9,3 +9,6 @@ export const todayIso = (now: Date = new Date()) => now.toISOString().slice(0, 1
 
 /** Самая ранняя допустимая дата наблюдения (защита от опечаток вроде 0026-01-01) */
 export const EARLIEST_DATE = '2015-01-01';
+
+/** Сегодняшняя дата по Москве: курсы ЦБ РФ действуют по московским суткам, а курс на завтра публикуется заранее */
+export const moscowToday = (now: Date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(now);

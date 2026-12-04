@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Category, Prisma } from '@prisma/client';
 import { DataVersionService } from '../common/data-version';
-import { FX_CTE, MARGIN } from '../products/list-sql';
+import { fxCte, MARGIN } from '../products/list-sql';
 import Decimal from 'decimal.js';
 import { badRequest, notFound } from '../common/errors';
 import { EconomicsService } from '../finance/economics.service';
@@ -75,7 +75,7 @@ export class AnalyticsService {
    * для списка «требуют внимания» полный набор признаков считается только для небольшого числа кандидатов.
    */
   private async computeDashboard() {
-    const margins = Prisma.sql`${FX_CTE}, m AS (
+    const margins = Prisma.sql`${fxCte()}, m AS (
       SELECT p."id", p."category"::text AS "category", p."isDemo", p."currency", (${MARGIN}) * 100 AS "margin",
         (p."sellPrice" IS NULL OR (p."currency" <> 'RUB' AND fx."rate" IS NULL)) AS "missing",
         ((p."logisticsCost" IS NULL)::int + (p."dutyPct" IS NULL)::int + (p."commissionPct" IS NULL)::int + (p."adCost" IS NULL)::int + (p."taxPct" IS NULL)::int + (p."otherCost" IS NULL)::int) AS "unknownCosts"

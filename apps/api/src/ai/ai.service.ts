@@ -84,7 +84,8 @@ export class AiService {
 
   private async run(ids: number[], input: AiInput, inputHash: string) {
     const since = new Date(Date.now() - 24 * 3600 * 1000);
-    const used = await this.prisma.analysisRun.count({ where: { createdAt: { gte: since } } });
+    // считаются фактические обращения к провайдеру (с повторами и неудачами), а не только запуски
+    const used = (await this.prisma.analysisRun.aggregate({ _sum: { attempts: true }, where: { createdAt: { gte: since } } }))._sum.attempts ?? 0;
     if (used >= this.env.AI_DAILY_RUN_LIMIT) {
       throw new AppError(
         HttpStatus.TOO_MANY_REQUESTS,
@@ -139,6 +140,14 @@ export class AiService {
       addUsage(reply);
       let problems: string[] = [];
       for (let repair = 0; repair < 2; repair++) {
+        if (reply.refusal) throw new AppError(HttpStatus.BAD_GATEWAY, 'AI_REFUSED', `Модель отказалась отвечать: ${reply.refusal.slice(0, 200)}`);
+        if (reply.finishReason === 'length') {
+          throw new AppError(
+            HttpStatus.BAD_GATEWAY,
+            'AI_OUTPUT_TRUNCATED',
+            'Ответ модели обрезан по лимиту токенов. Увеличьте AI_MAX_OUTPUT_TOKENS, уменьшите число товаров или AI_REASONING_EFFORT.',
+          );
+        }
         try {
           const raw = JSON.parse(reply.content) as unknown;
           const valid = validateOutput(raw, input);
@@ -160,6 +169,7 @@ export class AiService {
         `Модель вернула ответ, не прошедший проверку: ${problems.join('; ')}`,
       );
     } catch (e) {
+      attempts += (e as { attempts?: number }).attempts ?? 0;
       const err =
         e instanceof AppError ? e : new AppError(HttpStatus.INTERNAL_SERVER_ERROR, 'INTERNAL', 'Внутренняя ошибка AI-анализа');
       if (err.code !== 'AI_NOT_CONFIGURED') await finish('FAILED', null, `${err.code}: ${err.message}`);

@@ -24,9 +24,12 @@ function safeEqual(a: string, b: string): boolean {
 export class AuthService implements OnModuleInit {
   private readonly logger = new Logger(AuthService.name);
   private passwordHash: string | undefined;
-  /** Блокировка после серии неудачных входов (в памяти процесса: один владелец, одна реплика) */
-  private failures = 0;
-  private lockedUntil = 0;
+  /**
+   * Блокировка после серии неудач — по адресу клиента, чтобы посторонний не мог закрыть вход владельцу.
+   * Общий (в 20 раз больший) порог ограничивает распределённый перебор. Хранится в памяти процесса (одна реплика).
+   */
+  private readonly attempts = new Map<string, { failures: number; lockedUntil: number }>();
+  private globalFailures: number[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -54,28 +57,34 @@ export class AuthService implements OnModuleInit {
     return Math.round(this.env.SESSION_TTL_HOURS * 3600);
   }
 
-  async login(username: string, password: string): Promise<{ token: string; csrfToken: string }> {
+  async login(username: string, password: string, client: string): Promise<{ token: string; csrfToken: string }> {
     if (!this.passwordHash) {
       throw new AppError(HttpStatus.SERVICE_UNAVAILABLE, 'AUTH_NOT_CONFIGURED', 'Вход не настроен: задайте ADMIN_PASSWORD или ADMIN_PASSWORD_HASH на сервере.');
     }
     const now = Date.now();
-    if (this.lockedUntil > now) {
-      const minutes = Math.ceil((this.lockedUntil - now) / 60000);
+    const windowMs = this.env.LOGIN_LOCK_MINUTES * 60000;
+    this.globalFailures = this.globalFailures.filter((t) => now - t < windowMs);
+    const entry = this.attempts.get(client);
+    const lockedUntil =
+      this.globalFailures.length >= this.env.LOGIN_MAX_FAILURES * 20 ? this.globalFailures[0] + windowMs : (entry?.lockedUntil ?? 0);
+    if (lockedUntil > now) {
+      const minutes = Math.ceil((lockedUntil - now) / 60000);
       throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'LOGIN_LOCKED', `Слишком много неудачных попыток входа. Повторите через ${minutes} мин.`);
     }
     // проверка пароля выполняется всегда, чтобы время ответа не выдавало верность имени пользователя
     const passwordOk = await verifyPassword(password, this.passwordHash);
     const userOk = safeEqual(username, this.env.ADMIN_USERNAME);
     if (!(passwordOk && userOk)) {
-      this.failures += 1;
-      if (this.failures >= this.env.LOGIN_MAX_FAILURES) {
-        this.lockedUntil = now + this.env.LOGIN_LOCK_MINUTES * 60000;
-        this.failures = 0;
-        this.logger.warn('Вход временно заблокирован после серии неудачных попыток');
-      }
+      this.globalFailures.push(now);
+      const failures = (entry?.failures ?? 0) + 1;
+      if (this.attempts.size > 10_000) this.attempts.clear(); // защита памяти; общий порог продолжает действовать
+      if (failures >= this.env.LOGIN_MAX_FAILURES) {
+        this.attempts.set(client, { failures: 0, lockedUntil: now + windowMs });
+        this.logger.warn('Вход с одного адреса временно заблокирован после серии неудачных попыток');
+      } else this.attempts.set(client, { failures, lockedUntil: 0 });
       throw new AppError(HttpStatus.UNAUTHORIZED, 'INVALID_CREDENTIALS', 'Неверное имя пользователя или пароль');
     }
-    this.failures = 0;
+    this.attempts.delete(client);
     await this.prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
     const token = randomBytes(32).toString('base64url');
     const csrfToken = randomBytes(24).toString('base64url');

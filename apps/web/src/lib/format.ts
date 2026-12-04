@@ -10,6 +10,11 @@ export function rub(v: string | null | undefined): string {
   return `${nf.format(Number(v))} ₽`;
 }
 
+/** Значение-граница при неполных расходах: «≥ 13 520,00 ₽»; неизвестное остаётся «неизвестно» */
+export function bound(sign: '≥' | '≤', value: string | null | undefined, formatted: string, approximate: boolean): string {
+  return approximate && value !== null && value !== undefined ? `${sign} ${formatted}` : formatted;
+}
+
 export function pct(v: string | null | undefined): string {
   if (v === null || v === undefined) return UNKNOWN;
   return `${nf.format(Number(v))} %`;
