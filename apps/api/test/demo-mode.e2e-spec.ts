@@ -1,14 +1,15 @@
 import request from 'supertest';
-import { createTestApp, resetDb, startFakeOpenAi, validCompletion } from './helpers';
+import { createTestApp, resetDbDirect, startFakeOpenAi, validCompletion } from './helpers';
 
 describe('Публичный деморежим (APP_MODE=demo)', () => {
   it('только чтение демо-данных, без изменений, входа, платного AI и секретов', async () => {
     const fake = await startFakeOpenAi();
     fake.handler = (_n, body) => ({ json: validCompletion(body) });
+    // деморежим не стартует на базе с данными владельца: сначала очищаем базу
+    await resetDbDirect();
     // даже при заданных ключах деморежим не должен обращаться к платному API
     const app = await createTestApp({ APP_MODE: 'demo', OPENAI_API_KEY: 'sk-secret-must-not-leak', OPENAI_BASE_URL: fake.url, ADMIN_PASSWORD: 'demo-should-not-matter-1' });
     try {
-      await resetDb(app);
       const { DemoService } = await import('../src/demo/demo.service');
       await app.get(DemoService).load();
       const raw = () => request(app.getHttpServer());

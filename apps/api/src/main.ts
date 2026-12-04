@@ -25,5 +25,6 @@ async function bootstrap(): Promise<void> {
 
 bootstrap().catch((e) => {
   console.error(e);
-  process.exitCode = 1;
+  // отказ запуска (например, деморежим на базе владельца) должен завершать процесс, а не оставлять его висеть
+  process.exit(1);
 });

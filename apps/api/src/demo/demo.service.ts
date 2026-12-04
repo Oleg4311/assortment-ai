@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { ENV, type Env } from '../config/env';
 import { Prisma } from '@prisma/client';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { DataVersionService } from '../common/data-version';
@@ -17,14 +18,30 @@ const dayOffset = (days: number) => {
 };
 
 @Injectable()
-export class DemoService {
+export class DemoService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DemoService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
     private readonly version: DataVersionService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /** Публичный деморежим показывает всё содержимое базы без входа — поэтому на базе владельца он не запускается */
+  async onApplicationBootstrap(): Promise<void> {
+    if (this.env.APP_MODE !== 'demo') return;
+    const [products, observations, runs] = await Promise.all([
+      this.prisma.product.count({ where: { isDemo: false } }),
+      this.prisma.marketObservation.count({ where: { isDemo: false } }),
+      this.prisma.analysisRun.count({ where: { model: { not: DEMO_SAMPLE_MODEL } } }),
+    ]);
+    if (products + observations + runs > 0) {
+      throw new Error(
+        `APP_MODE=demo не запущен: в базе есть данные владельца (товаров: ${products}, наблюдений: ${observations}, анализов: ${runs}). Укажите отдельную пустую базу или схему.`,
+      );
+    }
+  }
 
   /** Сохранённый пример AI-анализа для демонстрации без платного API (создаётся один раз) */
   async ensureSampleAnalysis(): Promise<boolean> {

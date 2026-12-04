@@ -18,7 +18,12 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<I
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = mod.createNestApplication();
   setupApp(app, 'http://localhost');
-  await app.init();
+  try {
+    await app.init();
+  } catch (e) {
+    await app.close().catch(() => undefined);
+    throw e;
+  }
   return app;
 }
 
@@ -135,3 +140,11 @@ export async function authedApi(app: INestApplication): Promise<() => ApiClient>
   };
   return () => client;
 };
+
+/** Очистка базы без запуска приложения — для тестов, где конфигурация приложения должна быть единственной в файле */
+export async function resetDbDirect(): Promise<void> {
+  const { PrismaClient } = await import('@prisma/client');
+  const prisma = new PrismaClient();
+  await prisma.$executeRawUnsafe('TRUNCATE "AnalysisRun","MarketObservation","Product","Supplier","FxRate" RESTART IDENTITY CASCADE');
+  await prisma.$disconnect();
+}
