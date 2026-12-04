@@ -3,6 +3,7 @@ import { Bot, ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AssessmentCard } from '../components/Assessment';
 import { ProductForm } from '../components/ProductForm';
 import { ContributionNote, FlagBadges } from '../components/shared';
 import { Badge, Button, Card, CardHeader, DemoBadge, EmptyState, ErrorState, Field, Input, Notice, Select, Spinner, Stat } from '../components/ui';
@@ -15,6 +16,7 @@ import {
   useMarket,
   useProduct,
   useSaveObservation,
+  useSetVerified,
   useScenario,
 } from '../lib/queries';
 import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
@@ -95,6 +97,8 @@ export function ProductPage() {
           <FlagBadges flags={market.data.flags} max={8} />
         </div>
       )}
+
+      <AssessmentCard productId={p.id} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Stat label="Закупка" value={money(p.purchasePrice, p.currency)} hint={e.purchaseCostRub ? `${rub(e.purchaseCostRub)} по курсу` : 'курс неизвестен'} />
@@ -383,10 +387,11 @@ function MarketSection({ p }: { p: ProductDetail }) {
 
 function ObservationList({ productId, onDelete }: { productId: number; onDelete: (id: number) => void }) {
   const readOnly = useReadOnly();
+  const verify = useSetVerified(productId);
   const { data } = useQuery({ queryKey: ['observations', productId], queryFn: () => api<Observation[]>(`/products/${productId}/observations`) });
   if (!data?.length) return null;
   return (
-    <details className="rounded-lg border border-line">
+    <details className="rounded-lg border border-line" open={data.some((o) => !o.verified && o.origin !== 'DEMO')}>
       <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Все сохранённые наблюдения ({data.length})</summary>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-xs">
@@ -415,7 +420,22 @@ function ObservationList({ productId, onDelete }: { productId: number; onDelete:
                 </td>
                 <td className="px-3 py-1.5">{date(o.observedAt)}</td>
                 <td className="px-3 py-1.5">{ORIGIN_LABEL[o.origin]}</td>
-                <td className="px-3 py-1.5">{o.verified ? 'да' : 'нет'}</td>
+                <td className="px-3 py-1.5">
+                  {o.verified ? `да${o.verifiedAt ? `, ${date(o.verifiedAt)}` : ''}` : 'нет'}
+                  {o.origin !== 'DEMO' && (
+                    <button
+                      className="ml-2 text-accent underline disabled:opacity-40"
+                      disabled={readOnly || verify.isPending}
+                      title={readOnly ? READ_ONLY_HINT : undefined}
+                      aria-label={o.verified ? `Снять отметку: ${o.sourceName}` : `Подтвердить цену: ${o.sourceName}`}
+                      onClick={() => {
+                        if (o.verified || confirm(`Вы открыли ссылку и убедились, что цена ${o.price} ${o.currency} верна?\n${o.sourceUrl}`)) verify.mutate({ id: o.id, verified: !o.verified });
+                      }}
+                    >
+                      {o.verified ? 'снять' : 'подтвердить'}
+                    </button>
+                  )}
+                </td>
                 <td className="px-3 py-1.5 text-right">
                   <button className="text-bad hover:underline disabled:opacity-40" disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined} onClick={() => confirm('Удалить наблюдение?') && onDelete(o.id)}>
                     удалить

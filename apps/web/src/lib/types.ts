@@ -90,6 +90,7 @@ export interface Observation {
   rawValue: string;
   note: string | null;
   origin: 'MANUAL' | 'PRICE_LIST' | 'AUTO' | 'DEMO';
+  verifiedAt: string | null;
 }
 
 export interface CompetitorOffer {
@@ -154,6 +155,7 @@ export interface CompareItem {
   latestSupplierPrice: Observation | null;
   priceChanges: PriceChange[];
   flags: Flag[];
+  assessment: Assessment;
 }
 
 export interface Dashboard {
@@ -264,4 +266,45 @@ export interface ImportReport {
   updated?: number;
   errors: Array<{ row: number; sku?: string; field?: string; message: string }>;
   warnings: Array<{ row: number; sku?: string; field?: string; message: string }>;
+}
+
+export type AssessmentVerdict = 'CANDIDATE' | 'MARGINAL' | 'REVIEW_PRICE' | 'NEEDS_DATA' | 'LOW_PROMISE' | 'NOT_COMPETITIVE' | 'NOT_PROFITABLE' | 'INSUFFICIENT_DATA';
+export type FactorKind = 'fact' | 'calc' | 'estimate' | 'unknown';
+
+export interface AtMarketPrice {
+  priceRub: string;
+  contribution: string;
+  marginPct: string | null;
+  basis: 'verified' | 'unverified';
+  approximate: boolean;
+}
+
+export interface Assessment {
+  rulesVersion: string;
+  verdict: AssessmentVerdict;
+  title: string;
+  reason: string;
+  confidence: 'high' | 'medium' | 'low';
+  factors: Array<{ key: string; label: string; value: string; kind: FactorKind; note?: string }>;
+  atMarketPrice: AtMarketPrice | null;
+  nextSteps: string[];
+  sources: Array<{ label: string; url: string; date: string; verified: boolean }>;
+}
+
+export interface AssessmentOverview {
+  total: number;
+  evaluated: number;
+  truncated: boolean;
+  counts: Partial<Record<AssessmentVerdict, number>>;
+  items: Array<{
+    id: number;
+    sku: string;
+    name: string;
+    isDemo: boolean;
+    verdict: AssessmentVerdict;
+    title: string;
+    reason: string;
+    confidence: 'high' | 'medium' | 'low';
+    atMarketPrice: AtMarketPrice | null;
+  }>;
 }

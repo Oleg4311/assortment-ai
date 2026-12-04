@@ -99,7 +99,7 @@ export function MarketPage() {
             <Button variant="primary" onClick={() => setShowImport(true)} disabled={readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
               <Upload className="size-4" /> Загрузить прайс-лист
             </Button>
-            <p className="text-xs text-muted">Цены конкурентов добавляются на карточке товара: со ссылкой, датой и отметкой «проверено».</p>
+            <p className="text-xs text-muted">Цены конкурентов можно загрузить тем же файлом (kind = competitor) или добавить на карточке товара. Загруженные цены не проверены: подтвердите их по ссылке на карточке.</p>
           </div>
         </Card>
       </div>
@@ -130,7 +130,7 @@ export function MarketPage() {
         <ImportModal
           title="Загрузка прайс-листа поставщика"
           endpoint="/market/price-list"
-          columnsHint="sku, price, currency, source_url, observed_at, supplier, note"
+          columnsHint="sku, price, currency, source_url, observed_at, supplier, kind (supplier | competitor), note"
           templateCsv={PRICE_LIST_TEMPLATE}
           templateName="price-list-template.csv"
           onClose={() => setShowImport(false)}

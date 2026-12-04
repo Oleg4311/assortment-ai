@@ -50,6 +50,7 @@ try {
     observations: {},
     compare: {},
     dashboard: await get('/analytics/dashboard'),
+    assessments: await get('/analytics/assessments'),
     fx: await get('/market/fx'),
     sources: await get('/market/sources'),
     aiStatus: await get('/ai/status'),

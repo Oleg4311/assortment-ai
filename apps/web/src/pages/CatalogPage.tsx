@@ -1,12 +1,13 @@
 import { ArrowDown, ArrowUp, Bot, Download, GitCompare, Plus, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { VerdictBadge } from '../components/Assessment';
 import { ImportModal } from '../components/ImportModal';
 import { ProductForm } from '../components/ProductForm';
 import { FlagBadges, MarginBadge, ProductLink } from '../components/shared';
 import { Badge, Button, Card, DemoBadge, EmptyState, ErrorState, Input, Select, Spinner, cx } from '../components/ui';
 import { CATEGORY_LABEL, money, rub } from '../lib/format';
-import { useProducts } from '../lib/queries';
+import { useAssessments, useProducts } from '../lib/queries';
 import { READ_ONLY_HINT, useReadOnly } from '../lib/auth';
 import { STATIC_DEMO } from '../lib/api';
 import { PRODUCT_TEMPLATE } from '../lib/templates';
@@ -73,6 +74,8 @@ export function CatalogPage() {
     pageSize: '15',
   }).toString();
   const { data, isLoading, isFetching, error, refetch } = useProducts(qs);
+  const assessments = useAssessments(data?.items.map((p) => p.id) ?? []);
+  const verdictOf = (id: number) => assessments.data?.items.find((i) => i.id === id);
 
   const toggleSort = (key: string) => {
     if (sort === key) update({ order: order === 'asc' ? 'desc' : 'asc' });
@@ -181,6 +184,7 @@ export function CatalogPage() {
                       </button>
                     </th>
                   ))}
+                  <th className="px-3 py-2 font-medium">Оценка</th>
                   <th className="px-3 py-2 font-medium">Внимание</th>
                 </tr>
               </thead>
@@ -210,6 +214,7 @@ export function CatalogPage() {
                     <td className="px-3 py-2 text-right">
                       <MarginBadge value={p.economics.marginPct} approximate={p.economics.approximate} />
                     </td>
+                    <td className="px-3 py-2">{verdictOf(p.id) ? <VerdictBadge verdict={verdictOf(p.id)!.verdict} title={verdictOf(p.id)!.title} /> : <span className="text-xs text-muted">…</span>}</td>
                     <td className="px-3 py-2">
                       <FlagBadges flags={flagsOf(p.economics)} />
                     </td>

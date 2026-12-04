@@ -37,6 +37,13 @@ test('реальный кейс: от импорта до истории ана�
   await page.getByRole('button', { name: 'Проверить' }).click();
   await page.getByRole('button', { name: /Импортировать/ }).click();
   await expect(page.getByText(/Импорт выполнен: добавлено наблюдений: 3/)).toBeVisible();
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).last().click();
+  // цены конкурентов тем же механизмом: загружаются непроверенными
+  await page.getByRole('button', { name: 'Загрузить прайс-лист' }).click();
+  await page.getByLabel('CSV-файл').setInputFiles({ name: 'competitors.csv', mimeType: 'text/csv', buffer: fs.readFileSync(path.join(data, 'competitors.csv')) });
+  await page.getByRole('button', { name: 'Проверить' }).click();
+  await page.getByRole('button', { name: /Импортировать/ }).click();
+  await expect(page.getByText(/Импорт выполнен: добавлено наблюдений: 2/)).toBeVisible();
 
   // 2–4. карточка: закупка в рублях по курсу, неизвестное не равно нулю, границы подписаны
   await page.goto('/catalog');
@@ -47,16 +54,19 @@ test('реальный кейс: от импорта до истории ана�
   await expect(page.getByTestId('stat-breakeven')).toContainText(/≥\s*13\s?520,00 ₽/);
   await expect(page.getByTestId('stat-margin')).toContainText('неизвестно');
 
-  // 5. непроверенная цена конкурента сохраняется, но в сравнении не участвует
-  await page.getByRole('button', { name: 'Добавить цену' }).click();
-  const form = page.getByRole('form', { name: 'Новая цена' });
-  await form.getByLabel('Источник (название)').fill('KNS (не проверено)');
-  await form.getByLabel('Ссылка на источник').fill('https://www.kns.ru/catalog/3d-printery/creality/');
-  await form.getByLabel('Цена', { exact: true }).fill('17673');
-  await form.getByLabel('Дата получения').fill('2026-12-03');
-  await form.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(page.getByText(/Непроверенных цен конкурентов: 1/)).toBeVisible();
+  // 5. вывод по правилам: непроверенные цены — только ориентир
+  await expect(page.getByTestId('assessment-verdict')).toHaveText('Оценить нельзя');
+  const assessment = page.getByTestId('assessment');
+  await expect(assessment.getByText('Непроверенные цены конкурентов')).toBeVisible();
+  await expect(assessment.getByText('оценить невозможно')).toBeVisible(); // спрос
   await expect(page.getByTestId('stat-median')).toContainText('неизвестно');
+
+  // подтверждение цены по ссылке переводит её в факт
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Подтвердить цену: KNS (карточка товара)' }).click();
+  await expect(page.getByTestId('assessment-verdict')).toHaveText('Не хватает данных для решения');
+  await expect(page.getByTestId('stat-median')).toContainText(/17\s?673,00 ₽/);
+  await expect(assessment.getByText(/Если продавать по медиане проверенных цен/)).toBeVisible();
 
   // владелец проверил и вводит свою цену продажи (тестовое значение сценария, не рыночный факт)
   await page.getByRole('button', { name: 'Редактировать' }).click();
@@ -73,6 +83,16 @@ test('реальный кейс: от импорта до истории ана�
   await expect(result.getByText(/экономика приблизительная/)).toBeVisible();
   await page.getByRole('link', { name: 'История анализа' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Creality Ender-3 V3 SE' }).first()).toBeVisible();
+
+  // сводка по ассортименту и сравнение альтернатив
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  await expect(page.getByTestId('assortment-overview').getByRole('link', { name: 'Creality Ender-3 V3 SE' })).toBeVisible();
+  await page.getByRole('link', { name: 'Каталог' }).click();
+  await page.getByLabel('Выбрать REAL-ENDER3V3SE').check();
+  await page.getByLabel('Выбрать REAL-HYPERPLA').check();
+  await page.getByRole('button', { name: 'Сравнить' }).click();
+  await expect(page.getByTestId('compare-table').getByText('Вывод по правилам')).toBeVisible();
+  await expect(page.getByTestId('compare-table').getByText('Оценить нельзя').first()).toBeVisible();
 });
 
 test('узкий экран 360px: ни одна страница не прокручивается по горизонтали', async ({ page, api }) => {

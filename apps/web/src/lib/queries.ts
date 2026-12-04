@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type {
+  Assessment,
+  AssessmentOverview,
   AiRun,
   AiStatus,
   CompareItem,
@@ -129,5 +131,21 @@ export function useAnalyze() {
   return useMutation({
     mutationFn: (v: { productIds: number[]; force: boolean }) => api<AiRun>('/ai/analyze', { method: 'POST', body: v }),
     onSettled: inv,
+  });
+}
+
+export const useAssessment = (id: number) => useQuery({ queryKey: ['assessment', id], queryFn: () => api<Assessment>(`/analytics/assessments/${id}`) });
+export const useAssessments = (ids?: number[]) =>
+  useQuery({
+    queryKey: ['assessments', ids?.join(',') ?? 'all'],
+    queryFn: () => api<AssessmentOverview>(`/analytics/assessments${ids ? `?ids=${ids.join(',')}` : ''}`),
+    enabled: ids === undefined || ids.length > 0,
+  });
+
+export function useSetVerified(productId: number) {
+  const inv = useInvalidateAll();
+  return useMutation({
+    mutationFn: (v: { id: number; verified: boolean }) => api<Observation>(`/products/${productId}/observations/${v.id}`, { method: 'PATCH', body: { verified: v.verified } }),
+    onSuccess: inv,
   });
 }
