@@ -113,6 +113,8 @@ model MarketObservation {
   observedAt  DateTime        @db.Date
   /// Отметка ПОЛЬЗОВАТЕЛЯ «проверил по ссылке». Это не независимая автоматическая проверка.
   verified    Boolean         @default(false)
+  /// Когда пользователь отметил запись как проверенную по ссылке
+  verifiedAt  DateTime?
   origin      ObservationOrigin @default(MANUAL)
   note        String?
   isDemo      Boolean         @default(false)

@@ -101,6 +101,14 @@ export function buildAiInput(contexts: ProductContext[]): AiInput {
         `${ch.sourceName}: ${ch.from.price} → ${ch.to.price} ${ch.currency} (${ch.from.observedAt} → ${ch.to.observedAt}), ${ch.deltaPct ?? 'н/д'} %`;
     });
     for (const f of c.flags) facts[k(`flag.${f.code}`)] = f.message;
+    // вывод правил (посчитан кодом): модель обязана с ним считаться
+    facts[k('assessment')] = `${c.assessment.verdict}: ${c.assessment.title}. ${c.assessment.reason}`;
+    facts[k('dataConfidence')] = c.assessment.confidence;
+    if (c.assessment.atMarketPrice) {
+      const m = c.assessment.atMarketPrice;
+      facts[k('atMarketPrice')] = `${m.priceRub} RUB (медиана ${m.basis === 'verified' ? 'проверенных' : 'НЕпроверенных'} цен): маржинальный доход ${m.contribution} RUB, ${m.marginPct} %${m.approximate ? ' (верхняя граница)' : ''}`;
+    }
+    facts[k('demand')] = 'неизвестен: данных о спросе и продажах нет';
 
     products.push({
       productId: p.id,

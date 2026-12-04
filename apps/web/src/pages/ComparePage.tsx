@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { VerdictBadge } from '../components/Assessment';
 import { FlagBadges, ProductLink } from '../components/shared';
 import { Card, CardHeader, DemoBadge, EmptyState, ErrorState, Spinner } from '../components/ui';
 import { api } from '../lib/api';
-import { CATEGORY_LABEL, bound, money, pct, rub, signedPct, UNKNOWN } from '../lib/format';
+import { CATEGORY_LABEL, CONFIDENCE_LABEL, bound, money, pct, rub, signedPct, UNKNOWN } from '../lib/format';
 import { useCompare } from '../lib/queries';
 import type { Paged, ProductListItem } from '../lib/types';
 
@@ -34,6 +35,11 @@ export function ComparePage() {
 
   const rows: Array<[string, (c: NonNullable<typeof data>[number]) => React.ReactNode]> = data
     ? [
+        ['Вывод по правилам', (c) => <VerdictBadge verdict={c.assessment.verdict} title={c.assessment.title} />],
+        ['Почему', (c) => <span className="text-xs">{c.assessment.reason}</span>],
+        ['Достоверность данных', (c) => CONFIDENCE_LABEL[c.assessment.confidence]],
+        ['Доход по медиане рынка', (c) => (c.assessment.atMarketPrice ? `${c.assessment.atMarketPrice.approximate ? '≤ ' : ''}${rub(c.assessment.atMarketPrice.contribution)} (${c.assessment.atMarketPrice.basis === 'verified' ? 'проверенные цены' : 'непроверенные цены'})` : UNKNOWN)],
+        ['Спрос', () => 'оценить невозможно'],
         ['Категория', (c) => CATEGORY_LABEL[c.product.category]],
         ['Поставщик', (c) => c.product.supplier?.name ?? UNKNOWN],
         ['Закупка', (c) => money(c.product.purchasePrice, c.product.currency)],

@@ -11,7 +11,11 @@ import { toLike } from '../market/observations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CATEGORY_LABELS } from '../products/product.schema';
 import { serializeProduct } from '../products/products.service';
+import { assessProduct, type Verdict } from './assessment';
 import { computeFlags } from './flags';
+
+const ASSESS_LIMIT = 500;
+const ORDER: Verdict[] = ['CANDIDATE', 'MARGINAL', 'REVIEW_PRICE', 'NEEDS_DATA', 'INSUFFICIENT_DATA', 'LOW_PROMISE', 'NOT_COMPETITIVE', 'NOT_PROFITABLE'];
 
 @Injectable()
 export class AnalyticsService {
@@ -46,6 +50,25 @@ export class AnalyticsService {
         latestSupplierPrice: latestSupplier,
         priceChanges,
         observationCount: likes.length,
+        assessment: assessProduct({
+          isDemo: p.isDemo,
+          purchasePrice: p.purchasePrice.toString(),
+          currency: p.currency,
+          sellPrice: p.sellPrice?.toString() ?? null,
+          costs: {
+            logisticsCost: p.logisticsCost?.toString() ?? null,
+            dutyPct: p.dutyPct?.toString() ?? null,
+            commissionPct: p.commissionPct?.toString() ?? null,
+            adCost: p.adCost?.toString() ?? null,
+            taxPct: p.taxPct?.toString() ?? null,
+            otherCost: p.otherCost?.toString() ?? null,
+          },
+          economics: econ,
+          fx: p.currency === 'RUB' ? null : (rates.get(p.currency) ?? null),
+          competitors,
+          observations: likes,
+          priceChanges,
+        }),
         flags: computeFlags({ isDemo: p.isDemo, economics: econ, competitors, priceChanges }),
       };
     });
@@ -154,6 +177,38 @@ export class AnalyticsService {
       fx: rates,
       ai: { runs: aiRuns, lastRunAt: lastRun?.createdAt.toISOString() ?? null },
     };
+  }
+
+  async assessment(id: number) {
+    const [ctx] = await this.context([id]);
+    if (!ctx) throw notFound('Товар');
+    return ctx.assessment;
+  }
+
+  /** Сводка оценок по ассортименту: сначала то, что стоит рассматривать. Считается не более чем для 500 товаров. */
+  async assessments(rawIds?: string) {
+    const requested = rawIds
+      ? [...new Set(rawIds.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 2_147_483_647))].slice(0, 100)
+      : null;
+    const total = requested ? requested.length : await this.prisma.product.count();
+    const ids = requested ?? (await this.prisma.product.findMany({ select: { id: true }, orderBy: { id: 'asc' }, take: ASSESS_LIMIT })).map((p) => p.id);
+    const ctx = ids.length ? await this.context(ids) : [];
+    const items = ctx
+      .map((c) => ({
+        id: c.product.id,
+        sku: c.product.sku,
+        name: c.product.name,
+        isDemo: c.product.isDemo,
+        verdict: c.assessment.verdict,
+        title: c.assessment.title,
+        reason: c.assessment.reason,
+        confidence: c.assessment.confidence,
+        atMarketPrice: c.assessment.atMarketPrice,
+      }))
+      .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || a.id - b.id);
+    const counts: Partial<Record<Verdict, number>> = {};
+    for (const i of items) counts[i.verdict] = (counts[i.verdict] ?? 0) + 1;
+    return { total, evaluated: items.length, truncated: total > items.length, counts, items };
   }
 
   async compare(rawIds: unknown) {

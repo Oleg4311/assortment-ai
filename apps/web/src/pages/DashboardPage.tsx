@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AssortmentOverview } from '../components/Assessment';
 import { FlagBadges, ProductLink } from '../components/shared';
 import { Badge, Button, Card, CardHeader, DemoBadge, EmptyState, ErrorState, Notice, Spinner, Stat } from '../components/ui';
 import { ImportModal } from '../components/ImportModal';
@@ -69,6 +70,8 @@ export function DashboardPage() {
             <Stat label="Без рыночных данных" value={t.withoutMarketData} hint="нет подтверждённых цен конкурентов" tone={t.withoutMarketData ? 'warn' : undefined} />
             <Stat label="С отрицательной маржой" value={t.negativeMargin} tone={t.negativeMargin ? 'bad' : 'good'} />
           </div>
+
+          <AssortmentOverview />
 
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">

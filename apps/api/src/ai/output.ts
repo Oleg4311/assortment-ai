@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BLOCKING_VERDICTS, type Verdict as RuleVerdict } from '../analytics/assessment';
 import type { AiInput } from './facts';
 
 export const VERDICTS = ['STUDY', 'TEST_SMALL_BATCH', 'REPRICE', 'REJECT'] as const;
@@ -165,6 +166,12 @@ export function applyGuards(out: AiOutput, input: AiInput): AiResult {
         guards.push(`Товар ${item.productId}: экономика приблизительная (неизвестны статьи расходов) — «тестовая закупка» заменена на «изучить»`);
         next.verdict = 'STUDY';
       }
+    }
+    const rule = facts[`p${item.productId}.assessment`]?.split(':')[0] as RuleVerdict | undefined;
+    if (rule && BLOCKING_VERDICTS.includes(rule) && next.verdict === 'TEST_SMALL_BATCH') {
+      const replacement = rule === 'NOT_PROFITABLE' || rule === 'NOT_COMPETITIVE' ? 'REPRICE' : 'STUDY';
+      guards.push(`Товар ${item.productId}: правила оценки запрещают тестовую закупку (${rule}) — рекомендация заменена`);
+      next.verdict = replacement;
     }
     if (facts[`p${item.productId}.isDemo`] !== undefined && next.confidence === 'high') {
       guards.push(`Товар ${item.productId}: демонстрационные данные — уверенность снижена до «средняя»`);

@@ -4,7 +4,7 @@
  */
 import { calculateScenario, type UnitEconomics } from '../../../api/src/finance/finance';
 import { ApiError } from '../lib/api-error';
-import type { AiRun, CompareItem, Dashboard, FxInfo, MarketView, Observation, ProductDetail, ProductListItem, SourceDescriptor } from '../lib/types';
+import type { AiRun, AssessmentOverview, CompareItem, Dashboard, FxInfo, MarketView, Observation, ProductDetail, ProductListItem, SourceDescriptor } from '../lib/types';
 import raw from './snapshot.json';
 
 interface Snapshot {
@@ -15,6 +15,7 @@ interface Snapshot {
   observations: Record<string, Observation[]>;
   compare: Record<string, CompareItem>;
   dashboard: Dashboard;
+  assessments: AssessmentOverview;
   fx: FxInfo[];
   sources: SourceDescriptor[];
   aiStatus: Record<string, unknown>;
@@ -86,6 +87,17 @@ export async function staticApi(path: string, method: string): Promise<unknown> 
     }
   }
   if (a === 'analytics' && b === 'dashboard') return snapshot.dashboard;
+  if (a === 'analytics' && b === 'assessments') {
+    if (c) {
+      const item = snapshot.compare[c];
+      if (!item) throw notFound();
+      return item.assessment;
+    }
+    const ids = p.get('ids')?.split(',').map(Number);
+    if (!ids) return snapshot.assessments;
+    const items = snapshot.assessments.items.filter((i) => ids.includes(i.id));
+    return { ...snapshot.assessments, total: items.length, evaluated: items.length, items };
+  }
   if (a === 'analytics' && b === 'compare') {
     const ids = (p.get('ids') ?? '').split(',').filter(Boolean);
     return ids.map((id) => {

@@ -6,6 +6,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -83,6 +84,12 @@ export class MarketController {
   @ApiOperation({ summary: 'Добавить цену поставщика или конкурента со ссылкой на источник' })
   create(@Param('id', ParseIdPipe) id: number, @Body() body: unknown) {
     return this.observations.create(id, body);
+  }
+
+  @Patch('products/:id/observations/:obsId')
+  @ApiOperation({ summary: 'Отметить цену как проверенную по ссылке (или снять отметку)' })
+  setVerified(@Param('id', ParseIdPipe) id: number, @Param('obsId', ParseIdPipe) obsId: number, @Body() body: unknown) {
+    return this.observations.setVerified(id, obsId, body);
   }
 
   @Delete('products/:id/observations/:obsId')

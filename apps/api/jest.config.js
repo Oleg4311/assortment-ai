@@ -8,4 +8,7 @@ module.exports = {
   globalSetup: '<rootDir>/test/global-setup.ts',
   globalTeardown: '<rootDir>/test/global-teardown.ts',
   testTimeout: 30000,
+  // Встроенный PostgreSQL на Windows иногда оставляет открытыми каналы дочернего процесса, и Jest не завершается
+  // (--detectOpenHandles при этом ничего не находит). В CI с внешней БД принудительный выход не включается.
+  forceExit: !process.env.TEST_DATABASE_URL,
 };

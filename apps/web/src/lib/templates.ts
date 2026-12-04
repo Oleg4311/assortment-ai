@@ -4,6 +4,7 @@ export const PRODUCT_TEMPLATE = [
 ].join('\r\n');
 
 export const PRICE_LIST_TEMPLATE = [
-  'sku,price,currency,source_url,observed_at,supplier,note',
-  'EXAMPLE-001,6.4,USD,https://supplier.example/price-list-2026-12,2026-12-01,Пример-поставщик,Замените на свои данные',
+  'sku,price,currency,source_url,observed_at,supplier,kind,note',
+  'EXAMPLE-001,6.4,USD,https://supplier.example/price-list-2026-12,2026-12-01,Пример-поставщик,supplier,Замените на свои данные',
+  'EXAMPLE-001,1150,RUB,https://shop.example/item,2026-12-01,Пример-магазин,competitor,Цена конкурента: подтвердите её на карточке товара',
 ].join('\r\n');

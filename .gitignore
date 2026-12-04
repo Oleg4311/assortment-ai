@@ -12,4 +12,5 @@ coverage/
 playwright-report/
 test-results/
 e2e/.tmp/
+openai-smoke-report.json
 .DS_Store
