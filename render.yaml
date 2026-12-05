@@ -38,7 +38,7 @@ services:
         value: "20"
       - key: AI_RATE_LIMIT_PER_MIN
         value: "5"
-      - key: TRUST_PROXY
-        value: "1"
+      - key: TRUST_PROXY # прокси перед приложением на Render; при 1 блокировка входа не срабатывала
+        value: "3"
       - key: COOKIE_SECURE
         value: "true"
