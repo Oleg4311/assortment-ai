@@ -39,7 +39,9 @@ docker compose exec -T db psql -U assortment assortment < backup.sql
 
 [`render.yaml`](../render.yaml) описывает **режим владельца**: один контейнер ([`Dockerfile.fullstack`](../Dockerfile.fullstack), API раздаёт интерфейс) и управляемая PostgreSQL. Тот же образ с теми же переменными, 512 МБ памяти и перезапуском проверяется в CI приёмочным скриптом.
 
-**Что нужно от вас (один раз):**
+Рабочий экземпляр: <https://assortment-ai.onrender.com> (развёрнут 2026-12-05).
+
+**Развёртывание своей копии:**
 
 1. Откройте <https://render.com/deploy?repo=https://github.com/Oleg4311/assortment-ai> и войдите через GitHub.
 2. Render спросит два значения (хранятся только в Render):
